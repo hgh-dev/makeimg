@@ -1196,3 +1196,23 @@ form select {
 .favorite-star[aria-pressed="true"] {
   color: var(--accent);
 }
+.translate-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.translate-actions a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.translate-actions small {
+  color: var(--muted);
+}
+.translate-actions textarea {
+  min-height: 82px;
+}

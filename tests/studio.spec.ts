@@ -244,3 +244,39 @@ test("saved original survives deletion, keyword fallback and invalid import", as
   await p.getByText("저장 당시 원문").click();
   await expect(p.locator(".snapshot")).toContainText("Paper");
 });
+
+test("Google Translate receives the Korean draft only when opened", async ({
+  page,
+  context,
+}) => {
+  const sent: string[] = [];
+  await context.route("https://translate.google.com/**", async (route) => {
+    sent.push(route.request().url());
+    await route.fulfill({ contentType: "text/html", body: "Translate" });
+  });
+  await page.goto("./");
+  const link = page.getByRole("link", { name: "Google 번역으로 열기" });
+  await expect(link).toHaveCount(0);
+  const prompt = "파도 & 달빛 + 인물\n다음 줄 #별";
+  await page.getByLabel("한국어 주제").fill(prompt);
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByLabel("영어 주제").fill("Handwritten prompt");
+  expect(sent).toEqual([]);
+  const newTab = context.waitForEvent("page");
+  await link.click();
+  await (await newTab).waitForLoadState();
+  expect(sent).toHaveLength(1);
+  const url = new URL(sent[0]);
+  expect(url.searchParams.get("sl")).toBe("ko");
+  expect(url.searchParams.get("tl")).toBe("en");
+  expect(url.searchParams.get("text")).toBe(prompt);
+  await expect(page.locator(".paper textarea")).toHaveValue(
+    "Handwritten prompt",
+  );
+  const long = "긴".repeat(6000);
+  await page.getByLabel("한국어 주제").fill(long);
+  await expect(page.getByLabel("번역용 한국어 원문")).toHaveValue(long);
+  expect(
+    new URL((await link.getAttribute("href"))!).searchParams.has("text"),
+  ).toBe(false);
+});

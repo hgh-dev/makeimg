@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   UserRound,
+  ExternalLink,
   Palette,
   ScanLine,
   Ruler,
@@ -154,6 +155,20 @@ const d = computed(() => s.value.draft),
     () => new Map([...words, ...s.value.custom].map((w) => [w.id, w])),
   );
 const result = computed(() => compose(d.value, index.value, s.value.lang));
+const koreanPrompt = computed(() =>
+  s.value.lang === "ko"
+    ? result.value.text
+    : compose(d.value, index.value, "ko").text,
+);
+const googleTranslateBase =
+  "https://translate.google.com/?sl=ko&tl=en&op=translate";
+const googleTranslateUrl = computed(() => {
+  const text = koreanPrompt.value;
+  if (!text || text.length > 5000) return "";
+  const url = new URL(googleTranslateBase);
+  url.searchParams.set("text", text);
+  return url.href.length <= 16000 ? url.href : "";
+});
 const langName = computed(() => (s.value.lang === "ko" ? "한국어" : "영어"));
 const languages: Lang[] = ["ko", "en"];
 const nav = ["만들기", "보관함", "프리셋", "키워드 관리"];
@@ -1304,6 +1319,30 @@ document.addEventListener("focusout", () => {
             >
               <Copy />프롬프트 복사
             </button>
+            <div v-if="koreanPrompt" class="translate-actions">
+              <a
+                class="outline"
+                :href="googleTranslateUrl || googleTranslateBase"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink />Google 번역으로 열기
+              </a>
+              <small v-if="googleTranslateUrl"
+                >누르면 한국어 프롬프트가 Google 번역에 전달됩니다.</small
+              >
+              <template v-else>
+                <small
+                  >프롬프트가 길어 자동으로 전달할 수 없습니다. 아래 원문을
+                  복사해 Google 번역에 나누어 붙여넣으세요.</small
+                >
+                <textarea
+                  readonly
+                  :value="koreanPrompt"
+                  aria-label="번역용 한국어 원문"
+                ></textarea>
+              </template>
+            </div>
             <div class="row saves">
               <button class="outline" @click="saveAs('보관함')">
                 <Bookmark />저장</button
