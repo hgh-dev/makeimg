@@ -1,18 +1,17 @@
 name: Pages
 on:
   push:
-    branches: [main]
+    branches: [main, gh-pages]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 jobs:
-  deploy:
-    environment: github-pages
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -21,12 +20,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - uses: actions/deploy-pages@v4
-        id: deployment
-      - name: Verify published app in Chromium
+      - name: Verify published gh-pages build in Chromium
         env:
-          SITE_URL: ${{ steps.deployment.outputs.page_url }}
-        run: node tests/published.mjs
+          SITE_URL: https://hgh-dev.github.io/makeimg/
+        run: |
+          git fetch --depth=1 origin gh-pages
+          git show FETCH_HEAD:index.html > published-index.html
+          node tests/published.mjs

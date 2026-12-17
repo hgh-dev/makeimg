@@ -42,7 +42,7 @@ npm run preview
 | public/logo.svg, public/icon*.png | 앱 로고와 설치용 아이콘 |
 | vite.config.ts | Vue 3, Vite, PWA 매니페스트와 Workbox 사전 캐싱 |
 | tests/ | Playwright 시나리오와 Chromium 설치 확인 |
-| .github/workflows/pages.yml | 빌드 및 브라우저 테스트 후 GitHub Pages 배포 |
+| .github/workflows/pages.yml | 빌드와 브라우저 테스트 및 공개 사이트 검증 |
 
 기본 키워드는 고유 id, 카테고리 c, 명칭 k/e, 프롬프트 ko/en, 설명 d/descEn, 이미지 img, 배타 그룹 group을 가집니다. 단일·복수 선택은 카테고리의 multi로 정의합니다. 기존 ID를 변경하거나 재사용하지 마세요.
 
@@ -66,9 +66,21 @@ npm test
 
 ## 배포와 설치
 
-1. GitHub 저장소의 Settings → Pages → Build and deployment에서 Source를 GitHub Actions로 설정합니다.
-2. 프로젝트를 main 브랜치에 반영하거나 Actions → Pages → Run workflow로 해당 브랜치에서 실행합니다. 저장소 정책에 따라 github-pages 환경 승인이 필요할 수 있습니다.
-3. 워크플로가 npm ci, 빌드, Playwright 테스트를 마치고 dist를 배포하면 Pages의 HTTPS 주소를 엽니다. 이 저장소의 기본 예상 경로는 https://hgh-dev.github.io/makeimg/ 입니다. 실제 배포 주소는 Actions 결과에서 확인하세요.
+1. 현재 저장소의 Pages는 gh-pages 브랜치 루트에서 배포합니다. main은 소스와 테스트를 관리하며 main에 푸시하는 것만으로 공개 빌드는 교체되지 않습니다.
+2. 변경 시 npm run build와 npm test를 통과한 뒤 아래 명령으로 정적 파일을 갱신합니다. 새 임시 작업 트리에 기존 배포 브랜치를 받아 빌드 결과를 반영하고 일반 푸시합니다. 브랜치에는 배포 파일만 두세요.
+
+```sh
+git fetch origin gh-pages
+git worktree add --detach ../makeimg-pages origin/gh-pages
+rsync -a --delete --exclude=.git --exclude=.nojekyll dist/ ../makeimg-pages/
+touch ../makeimg-pages/.nojekyll
+git -C ../makeimg-pages add -A
+git -C ../makeimg-pages commit -m "Publish Prompt Studio"
+git -C ../makeimg-pages push origin HEAD:gh-pages
+git worktree remove ../makeimg-pages
+```
+
+3. GitHub의 pages build and deployment 작업 완료 후 https://hgh-dev.github.io/makeimg/ 에서 확인합니다. Actions → Pages → Run workflow로 main에서 공개 사이트 검증을 다시 실행할 수 있습니다.
 4. Chrome 또는 Edge 메뉴에서 앱 설치를 선택합니다. iPhone과 iPad에서는 Safari 공유 → 홈 화면에 추가를 사용합니다. 첫 접속 때 리소스 캐싱이 완료된 후 오프라인에서 다시 열 수 있습니다.
 
 ## 검증 범위

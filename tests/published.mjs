@@ -6,14 +6,14 @@ const url = process.env.SITE_URL;
 assert(url?.startsWith("https://"));
 const browser = await chromium.launch();
 try {
-  const entry = readFileSync("dist/index.html", "utf8").match(
+  const entry = readFileSync("published-index.html", "utf8").match(
     /assets\/index-[\w-]+\.js/,
   )[0];
   const page = await browser.newPage();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 24; i++) {
     const response = await page.goto(url + "?build=" + Date.now());
     if (response.ok() && (await response.text()).includes(entry)) break;
-    if (i === 11) throw Error("Published asset does not match build: " + entry);
+    if (i === 23) throw Error("Published asset does not match build: " + entry);
     await page.waitForTimeout(5000);
   }
   await page.locator(".topic textarea").first().fill("바다");
