@@ -12,8 +12,8 @@ jobs:
     environment: github-pages
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -25,3 +25,8 @@ jobs:
         with:
           path: dist
       - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Verify published app in Chromium
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: node tests/published.mjs

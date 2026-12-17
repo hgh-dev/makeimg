@@ -196,7 +196,7 @@ test("keyword search, exclusivity, clearing and mobile preview", async ({
 test("saved original survives deletion, keyword fallback and invalid import", async ({
   page: p,
 }) => {
-  p.on("dialog", (d) => d.accept());
+  p.once("dialog", (d) => d.accept());
   await p.goto("./");
   await p.getByText("키워드 관리").click();
   await p.getByText("키워드 추가").click();
@@ -215,14 +215,17 @@ test("saved original survives deletion, keyword fallback and invalid import", as
   await p.keyboard.press("Escape");
   await expect(p.locator(".warn")).toContainText("삭제된");
   await p.getByLabel("설정", { exact: true }).click();
-  await p
-    .locator("[type=file]")
-    .setInputFiles({
-      name: "bad.json",
-      mimeType: "application/json",
-      buffer: Buffer.from('{"version":3}'),
-    });
-  await p.keyboard.press("Escape");
+  const rejection = p.waitForEvent("dialog").then(async (dialog) => {
+    await dialog.accept();
+    expect(dialog.message()).toContain("가져오기 실패");
+  });
+  await p.locator("[type=file]").setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":3}'),
+  });
+  await rejection;
+  await p.getByLabel("닫기", { exact: true }).click();
   await p.locator("nav").getByText("보관함").click();
   await p.getByText("저장 당시 원문").click();
   await expect(p.locator(".snapshot")).toContainText("Paper");
