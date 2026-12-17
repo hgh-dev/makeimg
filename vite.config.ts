@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
+      injectRegister: false,
       manifest: {
         name: "Prompt Studio",
         short_name: "Prompt Studio",
@@ -20,7 +21,11 @@ export default defineConfig({
           type: "image/png",
         })),
       },
-      workbox: { globPatterns: ["**/*.{html,js,css,webp,svg,png,woff2}"] },
+      workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        globPatterns: ["**/*.{html,js,css,webp,svg,png,woff2}"],
+      },
     }),
   ],
 });

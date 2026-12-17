@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { supported, checkUpdate, updateMessage, updateReady } from "./updates";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import {
   WandSparkles,
@@ -503,6 +504,27 @@ async function copy(negative = false) {
   }
   toast("클립보드에 복사했습니다");
 }
+
+function applyUpdate() {
+  if (
+    !updateReady.value ||
+    !ready.value ||
+    importing ||
+    error.value ||
+    status.value !== "자동 저장됨" ||
+    document.hidden
+  )
+    return;
+  if (panel.value && panel.value !== "설정") return;
+  if (document.activeElement?.matches("input,textarea,[contenteditable]"))
+    return;
+  location.reload();
+}
+watch([updateReady, ready, status, panel], applyUpdate, { flush: "post" });
+document.addEventListener("visibilitychange", applyUpdate);
+document.addEventListener("focusout", () => {
+  if (updateReady.value) window.setTimeout(applyUpdate, 300);
+});
 </script>
 <template>
   <div :class="['app', { dark: s.dark }]" v-if="ready">
@@ -529,6 +551,9 @@ async function copy(negative = false) {
         </div>
       </div>
     </header>
+    <div v-if="updateReady" class="warn wrap" role="status">
+      새 버전이 준비되었습니다. 편집을 마치고 저장되면 자동으로 적용됩니다.
+    </div>
     <div v-if="error" class="warn wrap">{{ error }}</div>
     <main class="wrap">
       <div class="editor">
@@ -920,8 +945,7 @@ async function copy(negative = false) {
                   {{ w.img ? "이미지 로딩 실패" : "이미지 미등록" }}
                 </div>
                 <div class="definition">
-                  <b>{{ w.k }}</b
-                  ><small>{{ w.e }}</small>
+                  <b>{{ w.k }}</b><small>{{ w.e }}</small>
                   <p>{{ w.d }}</p>
                   <small>{{ w.descEn }}</small>
                 </div>
@@ -1028,6 +1052,15 @@ async function copy(negative = false) {
                 @change="importData"
                 class="file"
             /></label>
+            <template v-if="supported">
+              <h3>앱 업데이트</h3>
+              <button class="outline full" @click="checkUpdate(true)">
+                업데이트 확인
+              </button>
+              <p role="status">
+                {{ updateReady ? "새 버전 준비 완료" : updateMessage }}
+              </p>
+            </template>
             <h3>앱 설치</h3>
             <small
               >일부 아이콘 · Twemoji © Twitter and contributors (CC BY 4.0, 크기
