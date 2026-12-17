@@ -16,7 +16,19 @@ export type Draft = {
   people: Person[];
   fields: Fields;
 };
-export type Item = {
+export type SnapshotInfo = {
+  id?: string;
+  memo?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+export type Profile = SnapshotInfo & {
+  name: string;
+  fields: Fields;
+  keys: string[];
+};
+export type Item = SnapshotInfo & {
+  fieldScope?: string[];
   scope?: string[];
   name: string;
   draft: Draft;
@@ -31,6 +43,8 @@ export const initial = () => ({
   dark: false,
   items: [] as Item[],
   custom: [] as Word[],
+  profiles: [] as Profile[],
+  favorites: [] as string[],
 });
 export type State = ReturnType<typeof initial>;
 export const sceneFields = [
@@ -100,15 +114,29 @@ export const personGroups = Object.entries(groupsById).map(([id, group]) => ({
   ...group,
 }));
 export const person = personGroups.flatMap((group) => group.keys);
-export const groups = [
-  "medium art texture",
-  "quality detail shot angle composition lens cameraSide focal perspective focus",
-  "tone palette mood light strength lighting",
-].map((s) => s.split(" "));
+export const settingGroups = {
+  style: { title: "스타일 및 표현 방식", keys: ["medium", "art", "texture"] },
+  composition: {
+    title: "품질 및 구도",
+    keys: "quality detail shot angle composition lens cameraSide focal perspective focus".split(
+      " ",
+    ),
+  },
+  atmosphere: {
+    title: "색감 및 분위기",
+    keys: "tone palette mood light strength lighting".split(" "),
+  },
+};
+export type SettingGroup = keyof typeof settingGroups;
+export const groups = Object.values(settingGroups).map((g) => g.keys);
+const settingKeys = groups.flat();
 const garmentAttributes = clothing.flatMap((c) =>
   modifiers.map((m) => c + "." + m),
 );
-const personalFields = [...person, ...garmentAttributes];
+export const profileGroups = personGroups.map((g) =>
+  g.id === "clothing" ? { ...g, keys: [...g.keys, ...garmentAttributes] } : g,
+);
+const personalFields = profileGroups.flatMap((g) => g.keys);
 const personScopes: Record<string, string[]> = {
   "인물 기본": groupsById.basic.keys,
   "외모 및 의상": [
@@ -138,6 +166,57 @@ const scopes: Record<string, string[]> = {
 };
 export const allScopes = Object.keys(scopes);
 export const peopleScopes = Object.keys(personScopes);
+export function fieldSnapshot(fields: Fields, keys: string[]): Fields {
+  return clone(
+    Object.fromEntries(
+      keys.filter((k) => Object.hasOwn(fields, k)).map((k) => [k, fields[k]]),
+    ),
+  );
+}
+export function replaceFields(target: Fields, source: Fields, keys: string[]) {
+  for (const key of keys) delete target[key];
+  Object.assign(target, fieldSnapshot(source, keys));
+}
+export const scopesForFields = (keys: string[]) =>
+  allScopes.filter((scope) => scopes[scope].some((k) => keys.includes(k)));
+export function presetFields(item: Item) {
+  if (item.fieldScope) return item.fieldScope;
+  return (item.scope ?? allScopes)
+    .flatMap((scope) => scopes[scope])
+    .filter((k) => settingKeys.includes(k));
+}
+export function presetScopes(item: Item) {
+  const selected = item.scope ?? allScopes;
+  if (!item.fieldScope) return selected;
+  return selected.filter((scope) =>
+    scopes[scope].some(
+      (k) => !settingKeys.includes(k) || item.fieldScope!.includes(k),
+    ),
+  );
+}
+export function applyPreset(
+  target: Draft,
+  item: Item,
+  selected = presetScopes(item),
+) {
+  const next = applyScopes(target, item.draft, selected);
+  if (item.fieldScope) {
+    replaceFields(next.fields, target.fields, settingKeys);
+    const wanted = selected.flatMap((scope) => scopes[scope]);
+    replaceFields(
+      next.fields,
+      item.draft.fields,
+      item.fieldScope.filter((key) => wanted.includes(key)),
+    );
+  }
+  return next;
+}
+export function categoryLabel(key: string) {
+  const [type, attribute] = key.split(".");
+  return attribute
+    ? cats[type].title + " · " + cats[attribute].title
+    : cats[key].title;
+}
 export function garmentModifiers(c: string) {
   if (["shoe", "hat", "glasses"].includes(c)) return modifiers.slice(0, 3);
   return modifiers;
@@ -610,6 +689,8 @@ export async function restore() {
   return rest ? validate({ ...rest, custom: custom ?? [] }) : initial();
 }
 export function validate(s: State) {
+  s.profiles ??= [];
+  s.favorites ??= [];
   const str = (x: unknown) => typeof x === "string";
   const pair = (f: Entry) => str(f.ko) && str(f.en);
   const known = new Map(
@@ -631,6 +712,13 @@ export function validate(s: State) {
     fs[to] = { ...next, ids: [...new Set([...next.ids, ...moved])] };
     old.ids = old.ids.filter((id) => !moved.includes(id));
   }
+  function relocatePerson(fs: Fields | undefined) {
+    relocate(fs, "action", "environment");
+    relocate(fs, "action", "relation");
+    for (const c of clothing) relocate(fs, c + ".fit", c + ".wear");
+  }
+  if (Array.isArray(s.profiles))
+    for (const profile of s.profiles) relocatePerson(profile?.fields);
   for (const draft of [
     s.draft,
     ...(Array.isArray(s.items) ? s.items.map((item) => item?.draft) : []),
@@ -638,11 +726,7 @@ export function validate(s: State) {
     relocate(draft?.fields, "action", "environment");
     relocate(draft?.fields, "action", "relation");
     if (!Array.isArray(draft?.people)) continue;
-    for (const p of draft.people) {
-      relocate(p?.fields, "action", "environment");
-      relocate(p?.fields, "action", "relation");
-      for (const c of clothing) relocate(p?.fields, c + ".fit", c + ".wear");
-    }
+    for (const person of draft.people) relocatePerson(person?.fields);
   }
   const fields = (fs: Fields, keys: string[]) =>
     fs &&
@@ -682,15 +766,50 @@ export function validate(s: State) {
         p.n > 0 &&
         fields(p.fields, personalFields),
     );
+  const metadata = (v: SnapshotInfo) =>
+    [v.id, v.memo, v.createdAt, v.updatedAt].every(
+      (x) => x === undefined || str(x),
+    );
+  const keysValid = (keys: string[], allowed: string[]) =>
+    Array.isArray(keys) &&
+    keys.length > 0 &&
+    new Set(keys).size === keys.length &&
+    keys.every((k) => allowed.includes(k));
+  const uniqueIds = (entries: SnapshotInfo[]) => {
+    const ids = entries.flatMap((v) => (v.id ? [v.id] : []));
+    return new Set(ids).size === ids.length;
+  };
   if (
     s.version !== 1 ||
     typeof s.dark !== "boolean" ||
     !["ko", "en"].includes(s.lang) ||
     !draft(s.draft) ||
+    !Array.isArray(s.favorites) ||
+    !s.favorites.every(str) ||
+    new Set(s.favorites).size !== s.favorites.length ||
+    !Array.isArray(s.profiles) ||
+    !s.profiles.every(
+      (p) =>
+        p &&
+        metadata(p) &&
+        str(p.name) &&
+        keysValid(p.keys, personalFields) &&
+        fields(p.fields, p.keys),
+    ) ||
+    !uniqueIds(s.profiles) ||
     !Array.isArray(s.items) ||
     !s.items.every(
       (i) =>
+        metadata(i) &&
         str(i.name) &&
+        (i.fieldScope === undefined ||
+          (i.kind === "프리셋" &&
+            keysValid(i.fieldScope, settingKeys) &&
+            i.fieldScope.every((k) =>
+              (i.scope ?? allScopes).some((scope) =>
+                scopes[scope]?.includes(k),
+              ),
+            ))) &&
         (i.scope === undefined ||
           (Array.isArray(i.scope) &&
             i.scope.length > 0 &&
@@ -703,6 +822,7 @@ export function validate(s: State) {
             (v) => str(v.text) && str(v.negative),
           )),
     ) ||
+    !uniqueIds(s.items) ||
     !Array.isArray(s.custom) ||
     !s.custom.every(
       (w) =>

@@ -45,6 +45,18 @@ import {
 } from "lucide-vue-next";
 import {
   cats,
+  settingGroups,
+  profileGroups,
+  fieldSnapshot,
+  replaceFields,
+  categoryLabel,
+  presetFields,
+  presetScopes,
+  applyPreset,
+  scopesForFields,
+  type Profile,
+  type SettingGroup,
+  type SnapshotInfo,
   scene,
   sceneFields,
   commonFields,
@@ -56,7 +68,6 @@ import {
   peopleScopes,
   applyScopes,
   removePerson,
-  groups,
   words,
   blank,
   initial,
@@ -68,6 +79,7 @@ import {
   validate,
   type Field,
   type Fields,
+  type Draft,
   type Person,
   type Word,
   type Item,
@@ -145,7 +157,10 @@ const result = computed(() => compose(d.value, index.value, s.value.lang));
 const langName = computed(() => (s.value.lang === "ko" ? "한국어" : "영어"));
 const languages: Lang[] = ["ko", "en"];
 const nav = ["만들기", "보관함", "프리셋", "키워드 관리"];
-const sections = ["스타일 및 표현 방식", "품질 및 구도", "색감 및 분위기"];
+const groupEntries = Object.entries(settingGroups) as [
+  SettingGroup,
+  (typeof settingGroups)[SettingGroup],
+][];
 const thumbs: Record<string, number> = {
   medium: 4,
   art: 5,
@@ -221,7 +236,7 @@ function drop(p: Person) {
 }
 function selectScope(i: Item) {
   applying.value = i;
-  available.value = i.scope ?? allScopes;
+  available.value = presetScopes(i);
   scope.value = [...available.value];
   open("적용 범위");
 }
@@ -238,16 +253,264 @@ const options = computed(() =>
       (!selectedOnly.value || active.value.ids.includes(w.id)) &&
       (!subgroup.value || (w.sub || "기타") === subgroup.value) &&
       matches(w) &&
+      (!favoritesOnly.value || s.value.favorites.includes(w.id)) &&
       pickerAllows(w),
   ),
 );
+const groupId = ref<SettingGroup>("style");
+const groupDefinition = computed(() => settingGroups[groupId.value]);
+const presetFilter = ref("all");
+const selectedFields = ref<string[]>([]);
+const availableFields = ref<string[]>([]);
+const snapshotName = ref("");
+const snapshotMemo = ref("");
+const updatePreset = ref<Item>();
+const sourcePreset = ref<Item>();
+const profileTarget = ref<Person>();
+const sourceProfile = ref<Profile>();
+const favoritesOnly = ref(false);
+
+const favoriteWords = computed(() =>
+  s.value.favorites
+    .map((id) => index.value.get(id))
+    .filter((word): word is Word => !!word && matches(word)),
+);
+const groupPresets = computed(() =>
+  s.value.items.filter(
+    (i) =>
+      i.kind === "프리셋" &&
+      presetFields(i).some((k) => groupDefinition.value.keys.includes(k)),
+  ),
+);
+const snapshotSummary = (fields: Fields, keys: string[]) =>
+  keys
+    .map((k) => summary(k, fields))
+    .filter(Boolean)
+    .join(" · ");
+function stamp(previous?: SnapshotInfo): SnapshotInfo {
+  const now = new Date().toISOString();
+  return {
+    id: previous?.id ?? crypto.randomUUID(),
+    createdAt: previous?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+function snapshots(draft: Draft) {
+  return {
+    ko: compose(draft, index.value, "ko"),
+    en: compose(draft, index.value, "en"),
+  };
+}
+function filterPreset(i: Item) {
+  if (i.kind !== "프리셋" || presetFilter.value === "all") return true;
+  const keys = presetFields(i);
+  const matching = Object.entries(settingGroups)
+    .filter(([, group]) => group.keys.some((key) => keys.includes(key)))
+    .map(([id]) => id);
+  if (presetFilter.value === "mixed")
+    return (
+      matching.length > 1 ||
+      (!i.fieldScope && (i.scope ?? allScopes).length === allScopes.length) ||
+      (matching.length > 0 &&
+        presetScopes(i).some(
+          (scope) => !scopesForFields(presetFields(i)).includes(scope),
+        ))
+    );
+  if (presetFilter.value === "other") return !matching.length;
+  return matching.includes(presetFilter.value);
+}
+function deleteFavorite(id: string) {
+  s.value.favorites = s.value.favorites.filter((key) => key !== id);
+}
+function toggleFavorite(id: string) {
+  if (s.value.favorites.includes(id)) deleteFavorite(id);
+  else s.value.favorites.push(id);
+}
+function groupMenu(id: SettingGroup) {
+  groupId.value = id;
+  open("설정 관리");
+}
+function groupSave(copy = false) {
+  availableFields.value = groupDefinition.value.keys;
+  selectedFields.value = [...availableFields.value];
+  snapshotName.value = groupDefinition.value.title + (copy ? " - 복사본" : "");
+  snapshotMemo.value = "";
+  updatePreset.value = undefined;
+  open(copy ? "현재 설정 복제" : "그룹 프리셋 저장");
+}
+function resetGroup() {
+  if (!confirm(groupDefinition.value.title + "의 현재 설정을 초기화할까요?"))
+    return;
+  replaceFields(d.value.fields, {}, groupDefinition.value.keys);
+  close();
+}
+function groupSaveSubmit() {
+  const keys = selectedFields.value;
+  const existing = updatePreset.value;
+  if (!snapshotName.value.trim() || !keys.length) return;
+  if (
+    existing &&
+    !confirm(
+      existing.name +
+        "에서 교체할 항목 · " +
+        keys.map(categoryLabel).join(", "),
+    )
+  )
+    return;
+  const draft = existing ? clone(existing.draft) : blank();
+  replaceFields(draft.fields, d.value.fields, keys);
+  const fields = [
+    ...new Set([...(existing ? presetFields(existing) : []), ...keys]),
+  ];
+  const item: Item = {
+    ...stamp(existing),
+    name: snapshotName.value.trim(),
+    memo: snapshotMemo.value.trim(),
+    kind: "프리셋",
+    draft,
+    saved: snapshots(draft),
+    scope: [
+      ...new Set([
+        ...(existing?.scope ?? (existing ? allScopes : [])),
+        ...scopesForFields(fields),
+      ]),
+    ],
+    fieldScope: fields,
+  };
+  if (existing) Object.assign(existing, item);
+  else s.value.items.unshift(item);
+  close();
+  toast("프리셋을 저장했습니다");
+}
+function chooseUpdate() {
+  const item = updatePreset.value;
+  if (!item) {
+    snapshotName.value = groupDefinition.value.title;
+    snapshotMemo.value = "";
+    selectedFields.value = [...availableFields.value];
+    return;
+  }
+  snapshotName.value = item.name;
+  snapshotMemo.value = item.memo ?? "";
+  selectedFields.value = groupDefinition.value.keys.filter((k) =>
+    presetFields(item).includes(k),
+  );
+}
+function groupApply(item: Item) {
+  sourcePreset.value = item;
+  availableFields.value = groupDefinition.value.keys.filter((k) =>
+    presetFields(item).includes(k),
+  );
+  selectedFields.value = [...availableFields.value];
+  open("그룹 프리셋 적용");
+}
+function applyGroup() {
+  if (!sourcePreset.value || !selectedFields.value.length) return;
+  replaceFields(
+    d.value.fields,
+    sourcePreset.value.draft.fields,
+    selectedFields.value,
+  );
+  close();
+  toast("선택한 설정을 적용했습니다");
+}
+function copyPreset(item: Item) {
+  s.value.items.unshift({
+    ...clone(item),
+    ...stamp(),
+    name: item.name + " - 복사본",
+  });
+  toast("독립적인 복사본을 만들었습니다");
+}
+function editPresetMemo(item: Item) {
+  const text = prompt("프리셋 메모", item.memo ?? "");
+  if (text === null) return;
+  Object.assign(item, stamp(item), { memo: text.trim() });
+}
+function personMenu(person?: Person) {
+  profileTarget.value = person;
+  open(person ? "인물 설정 관리" : "인물 프로필");
+}
+function clonePerson(p: Person) {
+  const copy = addPerson();
+  copy.fields = clone(p.fields);
+  close();
+  toast("인물 설정을 복제했습니다");
+}
+function profileSave() {
+  if (!profileTarget.value) return;
+  snapshotName.value = personLabel(profileTarget.value);
+  snapshotMemo.value = "";
+  availableFields.value = profileGroups.flatMap((g) => g.keys);
+  selectedFields.value = [...availableFields.value];
+  open("인물 프로필 저장");
+}
+function saveProfile() {
+  if (
+    !profileTarget.value ||
+    !snapshotName.value.trim() ||
+    !selectedFields.value.length
+  )
+    return;
+  s.value.profiles.unshift({
+    ...stamp(),
+    name: snapshotName.value.trim(),
+    memo: snapshotMemo.value.trim(),
+    keys: [...selectedFields.value],
+    fields: fieldSnapshot(profileTarget.value.fields, selectedFields.value),
+  });
+  close();
+  toast("인물 프로필을 저장했습니다");
+}
+function profileApply(profile: Profile) {
+  sourceProfile.value = profile;
+  availableFields.value = profile.keys;
+  selectedFields.value = [...profile.keys];
+  open("인물 프로필 적용");
+}
+function applyProfile() {
+  if (!sourceProfile.value || !selectedFields.value.length) return;
+  const targetPerson = profileTarget.value ?? addPerson();
+  replaceFields(
+    targetPerson.fields,
+    sourceProfile.value.fields,
+    selectedFields.value,
+  );
+  close();
+  toast("인물 프로필을 적용했습니다");
+}
+function profileRemove(p: Profile) {
+  if (confirm(p.name + " 프로필을 삭제할까요?"))
+    s.value.profiles.splice(s.value.profiles.indexOf(p), 1);
+}
+const filteredGroupPresets = computed(() =>
+  groupPresets.value.filter((i) =>
+    find(
+      [i.name, i.memo, snapshotSummary(i.draft.fields, presetFields(i))].join(
+        " ",
+      ),
+    ),
+  ),
+);
+const filteredProfiles = computed(() =>
+  s.value.profiles.filter((p) =>
+    find([p.name, p.memo, snapshotSummary(p.fields, p.keys)].join(" ")),
+  ),
+);
+const dates = (item: SnapshotInfo) =>
+  [item.createdAt, item.updatedAt].map((date) =>
+    date ? new Date(date).toLocaleDateString("ko-KR") : "기록 없음",
+  );
+
 const list = computed(() =>
   s.value.items.filter(
     (i) =>
       i.kind === panel.value &&
+      filterPreset(i) &&
       find(
         [
           i.name,
+          i.memo,
           i.saved?.ko.text,
           i.saved?.en.text,
           compose(i.draft, index.value, s.value.lang).text,
@@ -355,6 +618,7 @@ function pick(
   subgroup.value = "";
   selectedOnly.value = false;
   active.value = fs[key] ? clone(fs[key]) : emptyField();
+  favoritesOnly.value = false;
   open("선택");
 }
 function applyPicker() {
@@ -390,6 +654,7 @@ function addPerson() {
     ) + 1;
   for (const { id } of personGroups) delete expandedGroups.value[n + id];
   d.value.people.push({ n, fields: {} });
+  return d.value.people.at(-1)!;
 }
 function reset() {
   if (confirm("작성 중인 내용을 모두 지우고 새로 시작할까요?")) {
@@ -403,9 +668,7 @@ function saveAs(k: string) {
   kind.value = k;
   available.value = allScopes;
   scope.value = [
-    ...(opened.value?.kind === k
-      ? (opened.value.scope ?? allScopes)
-      : allScopes),
+    ...(opened.value?.kind === k ? presetScopes(opened.value) : allScopes),
   ];
   title.value = (
     opened.value?.kind === k
@@ -417,8 +680,27 @@ function saveAs(k: string) {
 function save(update = false) {
   if (!title.value.trim()) return;
   if (!scope.value.length) return;
-  const draft = applyScopes(blank(), d.value, scope.value);
+  const previous = update ? opened.value : undefined;
+  const selected = scope.value;
+  const explicit = previous?.fieldScope?.filter((k) =>
+    scopesForFields([k]).some((scope) => selected.includes(scope)),
+  );
+  const fieldScope = explicit?.length ? explicit : undefined;
+  const draft = applyPreset(
+    blank(),
+    {
+      name: title.value,
+      kind: kind.value,
+      draft: d.value,
+      scope: selected,
+      fieldScope,
+    },
+    selected,
+  );
   const item = {
+    ...stamp(previous),
+    memo: previous?.memo,
+    fieldScope,
     scope: [...scope.value],
     name: title.value.trim(),
     kind: kind.value,
@@ -443,15 +725,25 @@ function save(update = false) {
   close();
   toast("저장했습니다");
 }
-function load(i: Item, keys = i.scope ?? allScopes) {
+function load(i: Item, keys = presetScopes(i)) {
   if (
     !confirm(
       (keys.length === allScopes.length ? "전체 설정" : keys.join(", ")) +
-        " 범위를 교체할까요?",
+        " 범위를 교체할까요?" +
+        (i.fieldScope
+          ? "\n세부 설정 · " +
+            i.fieldScope
+              .filter((k) =>
+                scopesForFields([k]).some((scope) => keys.includes(scope)),
+              )
+              .map(categoryLabel)
+              .join(", ")
+          : ""),
     )
   )
     return;
-  s.value.draft = applyScopes(d.value, i.draft, keys);
+  if (!keys.length) return;
+  s.value.draft = applyPreset(d.value, i, keys);
   opened.value = i;
   more.value = scene.some((c) => summary(c));
   showEn.value = s.value.lang === "en" || !!d.value.en;
@@ -459,7 +751,7 @@ function load(i: Item, keys = i.scope ?? allScopes) {
 }
 function rename(i: Item) {
   const v = prompt("새 이름", i.name);
-  if (v?.trim()) i.name = v.trim();
+  if (v?.trim()) Object.assign(i, stamp(i), { name: v.trim() });
 }
 function remove(i: Item) {
   if (confirm("삭제할까요?")) {
@@ -501,8 +793,10 @@ function saveWord() {
   } else open("키워드 관리");
 }
 function delWord(w: Word) {
-  if (confirm("키워드를 삭제할까요? 저장된 작업에서 이 표현이 제외됩니다."))
+  if (confirm("키워드를 삭제할까요? 저장된 작업에서 이 표현이 제외됩니다.")) {
     s.value.custom.splice(s.value.custom.indexOf(w), 1);
+    deleteFavorite(w.id);
+  }
 }
 async function upload(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
@@ -658,7 +952,8 @@ document.addEventListener("focusout", () => {
             v-model="d.en"
             placeholder="영어 주제를 입력하세요 (자동 번역되지 않습니다)"
           ></textarea>
-          <div class="row">
+          <div class="row reuse-buttons">
+            <button class="outline" @click="personMenu()">인물 프로필</button>
             <button class="outline" @click="addPerson">
               <UserRound />인물 추가<Plus /></button
             ><button class="outline" @click="more = !more">
@@ -700,6 +995,13 @@ document.addEventListener("focusout", () => {
           <details open v-for="p in d.people" :key="p.n">
             <summary>
               인물 {{ p.n }}
+              <button
+                type="button"
+                :aria-label="'인물 ' + p.n + ' 설정 관리'"
+                @click.prevent="personMenu(p)"
+              >
+                ⋯
+              </button>
               <button aria-label="인물 삭제" @click.prevent="drop(p)">
                 <Trash2 />
               </button>
@@ -847,23 +1149,39 @@ document.addEventListener("focusout", () => {
             </div>
           </div>
         </section>
-        <section v-for="(group, i) in groups">
-          <button
-            class="row full"
-            @click="folded[i] = !folded[i]"
-            :aria-expanded="!folded[i]"
-          >
-            <h2>
-              <component :is="[Palette, ScanLine, SunMedium][i]" />{{
-                sections[i]
-              }}
-            </h2>
-            <component class="push" :is="folded[i] ? ChevronDown : ChevronUp" />
-          </button>
+        <section
+          v-for="([id, group], i) in groupEntries"
+          :key="id"
+          :data-setting-group="id"
+        >
+          <div class="row">
+            <button
+              class="row full"
+              @click="folded[i] = !folded[i]"
+              :aria-expanded="!folded[i]"
+            >
+              <h2>
+                <component :is="[Palette, ScanLine, SunMedium][i]" />{{
+                  group.title
+                }}
+              </h2>
+              <component
+                class="push"
+                :is="folded[i] ? ChevronDown : ChevronUp"
+              />
+            </button>
+            <button
+              class="outline reuse-menu"
+              :aria-label="group.title + ' 설정 관리'"
+              @click="groupMenu(id)"
+            >
+              ⋯
+            </button>
+          </div>
           <div class="tiles" v-if="!folded[i]">
             <button
               class="tile"
-              v-for="c in group"
+              v-for="c in group.keys"
               :class="{ selected: summary(c) }"
               @click="pick(c)"
             >
@@ -1047,35 +1365,49 @@ document.addEventListener("focusout", () => {
                 @click="selectedOnly = !selectedOnly"
               >
                 선택됨 {{ active.ids.length }}</button
-              ><button class="push" @click="edit()">＋ 키워드 등록</button>
+              ><button
+                :aria-pressed="favoritesOnly"
+                @click="favoritesOnly = !favoritesOnly"
+              >
+                즐겨찾기만
+              </button>
+              <button class="push" @click="edit()">＋ 키워드 등록</button>
             </div>
             <div class="cards">
-              <button
-                v-for="w in options"
-                :key="w.id"
-                v-memo="[w, active.ids.includes(w.id), broken.has(w.id)]"
-                class="card"
-                :title="w.descEn"
-                :aria-pressed="active.ids.includes(w.id)"
-                @click="toggle(active, w, index)"
-              >
-                <img
-                  v-if="w.img && !broken.has(w.id)"
-                  :src="w.img"
-                  loading="lazy"
-                  :alt="w.k"
-                  @error="broken.add(w.id)"
-                />
-                <div v-else class="none">
-                  {{ w.img ? "이미지 로딩 실패" : "이미지 미등록" }}
-                </div>
-                <div class="definition">
-                  <b>{{ w.k }}</b><small>{{ w.e }}</small>
-                  <p>{{ w.d }}</p>
-                  <small>{{ w.descEn }}</small>
-                </div>
-                <Check v-if="active.ids.includes(w.id)" />
-              </button>
+              <div v-for="w in options" :key="w.id" class="keyword-row">
+                <button
+                  class="card"
+                  :title="w.descEn"
+                  :aria-pressed="active.ids.includes(w.id)"
+                  @click="toggle(active, w, index)"
+                >
+                  <img
+                    v-if="w.img && !broken.has(w.id)"
+                    :src="w.img"
+                    loading="lazy"
+                    :alt="w.k"
+                    @error="broken.add(w.id)"
+                  />
+                  <div v-else class="none">
+                    {{ w.img ? "이미지 로딩 실패" : "이미지 미등록" }}
+                  </div>
+                  <div class="definition">
+                    <b>{{ w.k }}</b><small>{{ w.e }}</small>
+                    <p>{{ w.d }}</p>
+                    <small>{{ w.descEn }}</small>
+                  </div>
+                  <Check v-if="active.ids.includes(w.id)" />
+                </button>
+                <button
+                  type="button"
+                  class="favorite-star"
+                  :aria-label="w.k + ' 즐겨찾기'"
+                  :aria-pressed="s.favorites.includes(w.id)"
+                  @click="toggleFavorite(w.id)"
+                >
+                  {{ s.favorites.includes(w.id) ? "★" : "☆" }}
+                </button>
+              </div>
             </div>
             <p v-if="!options.length">검색 결과가 없습니다.</p>
           </div>
@@ -1159,7 +1491,261 @@ document.addEventListener("focusout", () => {
             </button>
           </div>
           <template v-if="panel === '적용 범위'"></template
-          ><template v-else-if="panel === '설정'"
+          ><template v-else-if="panel === '설정 관리'">
+            <h3>{{ groupDefinition.title }}</h3>
+            <div class="reuse-buttons">
+              <button class="outline" @click="groupSave(true)">
+                설정 복제
+              </button>
+              <button class="outline" @click="groupSave()">설정 저장</button>
+              <button class="outline" @click="open('그룹 프리셋 불러오기')">
+                저장된 설정 불러오기
+              </button>
+              <button class="outline" @click="resetGroup">설정 초기화</button>
+            </div>
+          </template>
+          <template v-else-if="panel === '인물 설정 관리' && profileTarget">
+            <h3>{{ personLabel(profileTarget) }}</h3>
+            <div class="reuse-buttons">
+              <button class="outline" @click="clonePerson(profileTarget)">
+                인물 설정 복제
+              </button>
+              <button class="outline" @click="profileSave">
+                인물 프로필 저장
+              </button>
+              <button class="outline" @click="open('인물 프로필')">
+                인물 프로필 불러오기
+              </button>
+            </div>
+          </template>
+          <form
+            v-else-if="
+              [
+                '그룹 프리셋 저장',
+                '현재 설정 복제',
+                '인물 프로필 저장',
+                '그룹 프리셋 적용',
+                '인물 프로필 적용',
+              ].includes(panel)
+            "
+            @submit.prevent="
+              panel === '인물 프로필 저장'
+                ? saveProfile()
+                : panel === '인물 프로필 적용'
+                  ? applyProfile()
+                  : panel === '그룹 프리셋 적용'
+                    ? applyGroup()
+                    : groupSaveSubmit()
+            "
+          >
+            <h3>
+              {{
+                panel.startsWith("인물")
+                  ? profileTarget
+                    ? personLabel(profileTarget)
+                    : "새 인물 추가"
+                  : groupDefinition.title
+              }}
+            </h3>
+            <p v-if="panel === '그룹 프리셋 적용' && sourcePreset">
+              ‘{{ sourcePreset.name }}’의 체크한 항목으로 현재 설정을
+              교체합니다. 저장값이 빈 항목은 초기화됩니다.
+            </p>
+            <p v-if="panel === '인물 프로필 적용' && sourceProfile">
+              ‘{{ sourceProfile.name }}’의 체크한 항목을
+              {{ profileTarget ? "현재 인물에" : "새 인물에" }} 적용합니다.
+              저장값이 빈 항목은 초기화됩니다.
+            </p>
+            <template v-if="!panel.endsWith('적용')">
+              <label v-if="panel === '그룹 프리셋 저장' && groupPresets.length"
+                >저장 대상
+                <select v-model="updatePreset" @change="chooseUpdate">
+                  <option :value="undefined">새 프리셋</option>
+                  <option
+                    v-for="i in groupPresets"
+                    :key="i.id ?? s.items.indexOf(i)"
+                    :value="i"
+                  >
+                    {{ i.name }}
+                  </option>
+                </select>
+              </label>
+              <label
+                >저장 이름<input v-model="snapshotName" required maxlength="80"
+              /></label>
+              <label
+                >메모<textarea v-model="snapshotMemo" maxlength="1000" />
+              </label>
+              <p>
+                현재 설정 ·
+                {{
+                  panel === "인물 프로필 저장"
+                    ? snapshotSummary(profileTarget!.fields, selectedFields) ||
+                      "없음"
+                    : snapshotSummary(d.fields, selectedFields) || "없음"
+                }}
+              </p>
+            </template>
+            <fieldset class="reuse-fields">
+              <legend>
+                {{ panel.endsWith("적용") ? "적용할 항목" : "저장할 항목" }}
+              </legend>
+              <div class="row">
+                <button
+                  type="button"
+                  @click="selectedFields = [...availableFields]"
+                >
+                  전체 선택
+                </button>
+                <button type="button" @click="selectedFields = []">
+                  선택 해제
+                </button>
+              </div>
+              <template v-if="panel.startsWith('인물')">
+                <details
+                  v-for="group in profileGroups.filter((g) =>
+                    g.keys.some((k) => availableFields.includes(k)),
+                  )"
+                  :key="group.id"
+                >
+                  <summary>
+                    {{ group.title }} ·
+                    {{
+                      group.keys.filter((k) => selectedFields.includes(k))
+                        .length
+                    }}개
+                  </summary>
+                  <label
+                    v-for="key in group.keys.filter((k) =>
+                      availableFields.includes(k),
+                    )"
+                    :key="key"
+                    ><input
+                      type="checkbox"
+                      :value="key"
+                      v-model="selectedFields"
+                    />{{ categoryLabel(key) }}</label
+                  >
+                </details>
+              </template>
+              <template v-else>
+                <label v-for="key in availableFields" :key="key">
+                  <input
+                    type="checkbox"
+                    :value="key"
+                    v-model="selectedFields"
+                  />{{ categoryLabel(key) }}
+                  <small>{{
+                    snapshotSummary(
+                      panel.endsWith("적용") && sourcePreset
+                        ? sourcePreset.draft.fields
+                        : d.fields,
+                      [key],
+                    )
+                  }}</small>
+                </label>
+              </template>
+            </fieldset>
+            <div class="row reuse-buttons">
+              <button type="button" class="outline" @click="close">취소</button>
+              <button class="primary" :disabled="!selectedFields.length">
+                {{
+                  panel.endsWith("적용")
+                    ? "선택한 항목 적용"
+                    : updatePreset && panel === "그룹 프리셋 저장"
+                      ? "프리셋 업데이트"
+                      : "저장"
+                }}
+              </button>
+            </div>
+          </form>
+          <template
+            v-else-if="
+              panel === '그룹 프리셋 불러오기' ||
+              panel === '인물 프로필' ||
+              panel === '즐겨찾기'
+            "
+          >
+            <h3 v-if="panel === '그룹 프리셋 불러오기'">
+              {{ groupDefinition.title }}
+            </h3>
+            <p v-if="panel === '인물 프로필'">
+              {{
+                profileTarget
+                  ? personLabel(profileTarget) +
+                    "에 적용할 프로필을 선택하세요."
+                  : "프로필을 선택하면 새 인물에 적용할 수 있습니다."
+              }}
+            </p>
+            <label class="search"
+              ><Search /><input v-model="query" placeholder="검색"
+            /></label>
+            <template v-if="panel === '그룹 프리셋 불러오기'">
+              <div
+                v-for="i in filteredGroupPresets"
+                :key="i.id"
+                class="reuse-entry"
+              >
+                <strong>{{ i.name }}</strong>
+                <small>{{
+                  snapshotSummary(
+                    i.draft.fields,
+                    groupDefinition.keys.filter((k) =>
+                      presetFields(i).includes(k),
+                    ),
+                  )
+                }}</small>
+                <small v-if="i.memo">{{ i.memo }}</small>
+                <div class="row reuse-buttons">
+                  <button class="outline" @click="groupApply(i)">
+                    불러오기 · 범위 선택
+                  </button>
+                  <button class="outline" @click="copyPreset(i)">복제</button>
+                </div>
+              </div>
+              <p v-if="!filteredGroupPresets.length">
+                저장된 관련 프리셋이 없습니다.
+              </p>
+            </template>
+            <template v-else-if="panel === '인물 프로필'">
+              <div
+                v-for="p in filteredProfiles"
+                :key="p.id"
+                class="reuse-entry"
+              >
+                <strong>{{ p.name }}</strong><small>{{
+                  snapshotSummary(p.fields, p.keys)
+                }}</small
+                ><small v-if="p.memo">{{ p.memo }}</small>
+                <div class="row reuse-buttons">
+                  <button class="outline" @click="profileApply(p)">
+                    불러오기 · 범위 선택
+                  </button>
+                  <button class="outline" @click="profileRemove(p)">
+                    삭제
+                  </button>
+                </div>
+              </div>
+              <p v-if="!filteredProfiles.length">
+                저장된 인물 프로필이 없습니다.
+              </p>
+            </template>
+            <template v-else>
+              <div v-for="w in favoriteWords" :key="w.id" class="row entry">
+                <div>
+                  {{ w.k }} · {{ w.e }}<small>{{ cats[w.c].title }}</small>
+                </div>
+                <button
+                  aria-label="즐겨찾기 제거"
+                  @click="deleteFavorite(w.id)"
+                >
+                  ★
+                </button>
+              </div>
+              <p v-if="!favoriteWords.length">즐겨찾는 키워드가 없습니다.</p>
+            </template>
+          </template>
+          <template v-else-if="panel === '설정'"
             ><h3>이 기기의 데이터</h3>
             <p>
               브라우저 데이터를 삭제하면 작업도 사라집니다. 다른 기기로 옮기거나
@@ -1262,7 +1848,22 @@ document.addEventListener("focusout", () => {
             <label class="search"
               ><Search /><input placeholder="검색" v-model="query"
             /></label>
+            <select
+              v-if="panel === '프리셋'"
+              aria-label="프리셋 종류"
+              v-model="presetFilter"
+            >
+              <option value="all">전체</option>
+              <option value="mixed">전체 및 복합 프리셋</option>
+              <option v-for="(g, id) in settingGroups" :key="id" :value="id">
+                {{ g.title }}
+              </option>
+              <option value="other">기타 기존 프리셋</option>
+            </select>
             <template v-if="panel === '키워드 관리'">
+              <button class="outline" @click="open('즐겨찾기')">
+                즐겨찾기
+              </button>
               <div class="row manage">
                 <select v-model="filter">
                   <option value="">전체 카테고리</option>
@@ -1285,7 +1886,7 @@ document.addEventListener("focusout", () => {
             ></template>
             <template v-else
               ><p>항목을 불러온 후 수정하고 저장할 수 있습니다.</p>
-              <div v-for="i in list">
+              <div v-for="i in list" :key="i.id ?? s.items.indexOf(i)">
                 <div class="row entry">
                   <button @click="load(i)">
                     {{ i.name
@@ -1305,6 +1906,25 @@ document.addEventListener("focusout", () => {
                   ><button aria-label="삭제" @click="remove(i)">
                     <Trash2 />
                   </button>
+                </div>
+                <div v-if="i.kind === '프리셋'" class="reuse-entry">
+                  <small>{{ presetScopes(i).join(" · ") }}</small><small
+                    v-if="i.memo"
+                    >{{ i.memo }}</small
+                  >
+                  <small>생성 {{ dates(i)[0] }} · 수정 {{ dates(i)[1] }}</small>
+                  <div class="row reuse-buttons">
+                    <button @click="editPresetMemo(i)">메모 수정</button>
+                    <button @click="copyPreset(i)">복제</button>
+                    <button
+                      @click="
+                        opened = i;
+                        saveAs('프리셋');
+                      "
+                    >
+                      업데이트
+                    </button>
+                  </div>
                 </div>
                 <details v-if="i.saved" class="snapshot">
                   <summary>저장 당시 원문</summary>

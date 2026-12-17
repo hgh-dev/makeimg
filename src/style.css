@@ -1135,3 +1135,64 @@ form select {
   min-width: 88px;
   padding: 8px 16px;
 }
+.reuse-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reuse-buttons button,
+.reuse-menu,
+.favorite-star {
+  min-height: 44px;
+  min-width: 44px;
+}
+.reuse-menu {
+  flex: none;
+}
+.reuse-entry {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.reuse-entry small {
+  display: block;
+  color: var(--muted);
+}
+.reuse-fields {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.reuse-fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 44px;
+}
+.reuse-fields input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.reuse-fields small {
+  color: var(--muted);
+}
+.keyword-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--line);
+}
+.keyword-row .card {
+  width: 100%;
+}
+.keyword-row .favorite-star {
+  align-self: start;
+  margin: 4px 0;
+  font-size: 21px;
+}
+.favorite-star[aria-pressed="true"] {
+  color: var(--accent);
+}
