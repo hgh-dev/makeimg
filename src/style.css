@@ -392,8 +392,7 @@ aside section {
   padding: 12px 0;
 }
 .mobile,
-.mini,
-.preview {
+.mini {
   display: none;
 }
 .warn {
@@ -684,14 +683,6 @@ form select {
   .heading small {
     font-size: 11px;
   }
-  .preview {
-    display: block;
-    margin-top: 10px;
-    max-height: 64px;
-    overflow: auto;
-    color: var(--muted);
-    white-space: pre-line;
-  }
   .modalhead,
   .pad,
   .body {
@@ -805,10 +796,6 @@ form select {
   .picker input {
     padding: 7px;
   }
-  .picker .preview {
-    max-height: 36px;
-    margin-top: 3px;
-  }
   .picker .modalhead {
     padding: 6px 12px;
   }
@@ -859,15 +846,6 @@ form select {
 }
 .ranges .row {
   flex-wrap: wrap;
-}
-.picker .preview {
-  display: block;
-  white-space: pre-wrap;
-  max-height: 12vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  margin-top: 6px;
 }
 @media (max-height: 540px) {
   .picker .inside {
@@ -1033,4 +1011,127 @@ form select {
   .inputLines {
     max-height: max(54px, 20dvh);
   }
+}
+.group-toggle {
+  text-align: left;
+  min-height: 48px;
+  gap: 10px;
+}
+.group-toggle svg {
+  flex-shrink: 0;
+}
+.group-label {
+  flex: 1;
+  min-width: 0;
+}
+.group-label small,
+.common-settings small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.group-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.attributes > small {
+  color: var(--muted);
+  padding: 4px 10px;
+}
+.link-people {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.link-people label {
+  flex: 1 1 95px;
+  min-width: 0;
+  margin: 0;
+}
+.link-people select {
+  display: block;
+  width: 100%;
+}
+.pose-map {
+  margin: 8px 0;
+  text-align: center;
+}
+.pose-map figcaption {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pose-figure {
+  position: relative;
+  width: min(100%, 246px);
+  aspect-ratio: 180/248;
+  margin: 4px auto;
+  background: var(--field);
+  border-radius: 12px;
+}
+.pose-figure svg {
+  width: 100%;
+  height: 100%;
+  fill: var(--muted);
+}
+.pose-figure .limbs {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+.pose-figure .face {
+  fill: none;
+  stroke: var(--field);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.pose-figure .pose-region {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+}
+.pose-figure .pose-region.marked {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--pale);
+}
+.pose-region:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pose-side {
+  position: absolute;
+  top: 3%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.right-side {
+  left: 7%;
+}
+.left-side {
+  right: 7%;
+}
+
+.picker-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  justify-content: flex-end;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.picker-actions button {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 8px 16px;
 }

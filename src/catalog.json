@@ -21,7 +21,7 @@
       "hint": "인물의 나이대를 선택해요."
     },
     "look": {
-      "title": "외모 및 특징",
+      "title": "기타 외모 및 특징",
       "multi": true,
       "hint": "눈에 띄는 특징을 더해요."
     },
@@ -31,7 +31,7 @@
       "hint": "얼굴의 윤곽을 골라요."
     },
     "skin": {
-      "title": "피부",
+      "title": "피부 질감",
       "multi": false,
       "hint": "피부의 표면을 표현해요."
     },
@@ -51,7 +51,7 @@
       "hint": "몸의 전체 실루엣을 정해요."
     },
     "dress": {
-      "title": "의상",
+      "title": "전체 의상",
       "multi": true,
       "hint": "인물이 착용할 옷과 소품을 골라요."
     },
@@ -71,7 +71,7 @@
       "hint": "몸통이 향하는 방향을 정해요."
     },
     "pose": {
-      "title": "자세",
+      "title": "기본 자세",
       "multi": false,
       "hint": "몸과 관절의 배치를 정해요."
     },
@@ -87,8 +87,8 @@
     },
     "position": {
       "title": "화면 내 위치",
-      "multi": false,
-      "hint": "화면을 보는 사람 기준의 위치입니다."
+      "multi": true,
+      "hint": "화면을 보는 사람 기준입니다. 가로 위치와 세로 위치를 각각 고를 수 있어요."
     },
     "extra": {
       "title": "액세서리 및 기타 특징",
@@ -211,12 +211,12 @@
       "hint": "인물 본인 기준 · 손 모양과 위치를 선택하세요."
     },
     "arms": {
-      "title": "양팔",
+      "title": "양팔 자세",
       "multi": false,
       "hint": "양팔 항목을 선택하거나 직접 입력하세요."
     },
     "legs": {
-      "title": "양다리",
+      "title": "양다리 자세",
       "multi": false,
       "hint": "양다리 항목을 선택하거나 직접 입력하세요."
     },
@@ -266,7 +266,7 @@
       "hint": "눈 모양 항목을 선택하거나 직접 입력하세요."
     },
     "iris": {
-      "title": "눈동자 색",
+      "title": "눈동자 색상",
       "multi": false,
       "hint": "눈동자 색 항목을 선택하거나 직접 입력하세요."
     },
@@ -311,7 +311,7 @@
       "hint": "화장 항목을 선택하거나 직접 입력하세요."
     },
     "impression": {
-      "title": "전체 인상",
+      "title": "전체적인 인상",
       "multi": false,
       "hint": "전체 인상 항목을 선택하거나 직접 입력하세요."
     },
@@ -371,7 +371,7 @@
       "hint": "안경 종류 항목을 선택하거나 직접 입력하세요."
     },
     "fashion": {
-      "title": "옷차림",
+      "title": "의상 스타일",
       "multi": false,
       "hint": "옷차림 항목을 선택하거나 직접 입력하세요."
     },
@@ -391,9 +391,9 @@
       "hint": "무늬 항목을 선택하거나 직접 입력하세요."
     },
     "fit": {
-      "title": "착용 상태",
+      "title": "핏",
       "multi": false,
-      "hint": "착용 상태 항목을 선택하거나 직접 입력하세요."
+      "hint": "몸에 맞는 정도를 선택하세요."
     },
     "weather": {
       "title": "날씨",
@@ -439,6 +439,16 @@
       "title": "카메라 위치",
       "multi": false,
       "hint": "위를 내려다본 도식입니다. 화살표는 피사체의 정면, 좌우는 피사체 기준입니다."
+    },
+    "wear": {
+      "title": "착용 상태",
+      "multi": true,
+      "hint": "의복의 여밈이나 입는 방법을 선택하세요."
+    },
+    "environment": {
+      "title": "사물 및 환경과의 상호작용",
+      "multi": true,
+      "hint": "인물이 주변 사물이나 공간을 사용하는 동작이에요."
     }
   },
   "words": [
@@ -1162,7 +1172,7 @@
     },
     {
       "id": "action-reading",
-      "c": "action",
+      "c": "environment",
       "k": "독서",
       "e": "Reading",
       "ko": "독서",
@@ -1235,7 +1245,7 @@
       "d": "왼쪽 영역에 배치",
       "descEn": "Place in the left region",
       "img": "img/position0.svg",
-      "group": ""
+      "group": "horizontal"
     },
     {
       "id": "position-in-the-middle",
@@ -1247,7 +1257,7 @@
       "d": "중앙에 배치",
       "descEn": "Place near the center",
       "img": "img/position1.svg",
-      "group": ""
+      "group": "horizontal"
     },
     {
       "id": "position-on-the-right",
@@ -1259,7 +1269,7 @@
       "d": "오른쪽 영역에 배치",
       "descEn": "Place in the right region",
       "img": "img/position2.svg",
-      "group": ""
+      "group": "horizontal"
     },
     {
       "id": "extra-necklace",
@@ -4477,7 +4487,7 @@
     },
     {
       "id": "action-using-a-smartphone",
-      "c": "action",
+      "c": "environment",
       "k": "스마트폰 사용",
       "e": "using a smartphone",
       "ko": "스마트폰 사용",
@@ -4490,7 +4500,7 @@
     },
     {
       "id": "action-talking-on-the-phone",
-      "c": "action",
+      "c": "environment",
       "k": "전화 통화",
       "e": "talking on the phone",
       "ko": "전화 통화",
@@ -4503,7 +4513,7 @@
     },
     {
       "id": "action-taking-a-photograph",
-      "c": "action",
+      "c": "environment",
       "k": "사진 촬영",
       "e": "taking a photograph",
       "ko": "사진 촬영",
@@ -4529,7 +4539,7 @@
     },
     {
       "id": "action-sipping-a-drink",
-      "c": "action",
+      "c": "environment",
       "k": "음료 마시기",
       "e": "sipping a drink",
       "ko": "음료 마시기",
@@ -4542,7 +4552,7 @@
     },
     {
       "id": "action-carrying-a-box",
-      "c": "action",
+      "c": "environment",
       "k": "상자 들기",
       "e": "carrying a box",
       "ko": "상자 들기",
@@ -4555,7 +4565,7 @@
     },
     {
       "id": "action-writing-by-hand",
-      "c": "action",
+      "c": "environment",
       "k": "글쓰기",
       "e": "writing by hand",
       "ko": "글쓰기",
@@ -4568,7 +4578,7 @@
     },
     {
       "id": "action-having-a-conversation",
-      "c": "action",
+      "c": "relation",
       "k": "대화하기",
       "e": "having a conversation",
       "ko": "대화하기",
@@ -4577,7 +4587,7 @@
       "descEn": "Show the subject having a conversation.",
       "img": "img/guide/action-having-a-conversation.svg",
       "group": "",
-      "sub": "일상"
+      "sub": "함께"
     },
     {
       "id": "action-cooking",
@@ -4815,7 +4825,7 @@
     },
     {
       "id": "action-playing-guitar",
-      "c": "action",
+      "c": "environment",
       "k": "기타 연주",
       "e": "playing guitar",
       "ko": "기타 연주",
@@ -4828,7 +4838,7 @@
     },
     {
       "id": "action-playing-piano",
-      "c": "action",
+      "c": "environment",
       "k": "피아노 연주",
       "e": "playing piano",
       "ko": "피아노 연주",
@@ -4867,7 +4877,7 @@
     },
     {
       "id": "action-working-on-a-laptop",
-      "c": "action",
+      "c": "environment",
       "k": "노트북 작업",
       "e": "working on a laptop",
       "ko": "노트북 작업",
@@ -4893,7 +4903,7 @@
     },
     {
       "id": "action-repairing-equipment",
-      "c": "action",
+      "c": "environment",
       "k": "수리하기",
       "e": "repairing equipment",
       "ko": "수리하기",
@@ -5234,8 +5244,8 @@
       "c": "relative",
       "k": "가까이",
       "e": "close to",
-      "ko": "가까이",
-      "en": "close to",
+      "ko": "서로 가까이 위치",
+      "en": "close together",
       "d": "주황색 인물이 기준 인물과 맺는 위치 관계예요. 가까이",
       "descEn": "Keep a small gap between the two figures.",
       "img": "img/guide/relative-close-to.svg",
@@ -5247,8 +5257,8 @@
       "c": "relative",
       "k": "멀리 떨어져",
       "e": "far from",
-      "ko": "멀리 떨어져",
-      "en": "far from",
+      "ko": "서로 멀리 떨어져 있음",
+      "en": "far apart",
       "d": "주황색 인물이 기준 인물과 맺는 위치 관계예요. 멀리 떨어져",
       "descEn": "Separate the two figures by a large gap.",
       "img": "img/guide/relative-far-from.svg",
@@ -8156,7 +8166,7 @@
     },
     {
       "id": "fit-unbuttoned",
-      "c": "fit",
+      "c": "wear",
       "k": "단추를 푼",
       "e": "unbuttoned",
       "ko": "단추를 푼",
@@ -8164,12 +8174,12 @@
       "d": "해당 옷에만 적용해요. 단추를 푼",
       "descEn": "Use this finish only for the selected garment (unbuttoned).",
       "img": "img/guide/fit-unbuttoned.svg",
-      "group": "",
+      "group": "closure",
       "sub": ""
     },
     {
       "id": "fit-with-rolled-sleeves",
-      "c": "fit",
+      "c": "wear",
       "k": "소매를 걷은",
       "e": "with rolled sleeves",
       "ko": "소매를 걷은",
@@ -8177,7 +8187,7 @@
       "d": "해당 옷에만 적용해요. 소매를 걷은",
       "descEn": "Use this finish only for the selected garment (with rolled sleeves).",
       "img": "img/guide/fit-with-rolled-sleeves.svg",
-      "group": "",
+      "group": "sleeves",
       "sub": ""
     },
     {
@@ -9895,6 +9905,138 @@
       "img": "img/guide/cameraSide-from-behind-on-the-subject-s-right.svg",
       "group": "",
       "sub": ""
+    },
+    {
+      "id": "fit-regular",
+      "c": "fit",
+      "k": "일반 핏",
+      "e": "Regular fit",
+      "ko": "일반 핏",
+      "en": "regular fit",
+      "d": "몸과 옷 사이에 약간의 여유를 둬요.",
+      "descEn": "A conventional cut with a little ease.",
+      "img": "img/guide/fit-regular.svg",
+      "group": ""
+    },
+    {
+      "id": "fit-oversized",
+      "c": "fit",
+      "k": "오버핏",
+      "e": "Oversized fit",
+      "ko": "오버핏",
+      "en": "oversized fit",
+      "d": "어깨선이 내려가고 품이 넓어요.",
+      "descEn": "Dropped shoulders and an exaggerated roomy shape.",
+      "img": "img/guide/fit-oversized.svg",
+      "group": ""
+    },
+    {
+      "id": "wear-buttoned",
+      "c": "wear",
+      "k": "단추를 잠근 상태",
+      "e": "Buttoned up",
+      "ko": "단추를 잠근",
+      "en": "buttoned up",
+      "d": "앞 여밈의 단추를 채워요.",
+      "descEn": "Fasten the buttons down the front.",
+      "img": "img/guide/wear-buttoned.svg",
+      "group": "closure"
+    },
+    {
+      "id": "wear-tucked",
+      "c": "wear",
+      "k": "상의 넣어 입기",
+      "e": "Tucked shirt",
+      "ko": "상의 넣어 입음",
+      "en": "shirt tucked",
+      "d": "바지 허리선 안에 넣어요.",
+      "descEn": "The shirt hem is inside the waistband.",
+      "img": "img/guide/wear-tucked.svg",
+      "group": "tuck"
+    },
+    {
+      "id": "wear-untucked",
+      "c": "wear",
+      "k": "상의 빼어 입기",
+      "e": "Untucked shirt",
+      "ko": "상의 빼어 입음",
+      "en": "shirt untucked",
+      "d": "셔츠 자락이 바지 허리선 아래로 나와요.",
+      "descEn": "The shirt hem is outside the waistband.",
+      "img": "img/guide/wear-untucked.svg",
+      "group": "tuck"
+    },
+    {
+      "id": "wear-cuffed-hem",
+      "c": "wear",
+      "k": "밑단을 접은 상태",
+      "e": "Cuffed hem",
+      "ko": "밑단을 접어 올린",
+      "en": "with cuffed hems",
+      "d": "바지 밑단을 한두 번 접어요.",
+      "descEn": "The trouser hems are rolled into cuffs.",
+      "img": "img/guide/wear-cuffed-hem.svg",
+      "group": "cuffs"
+    },
+    {
+      "id": "position-frame-top",
+      "c": "position",
+      "k": "화면 상단",
+      "e": "Frame top",
+      "ko": "화면 상단에 위치",
+      "en": "at the top of the frame",
+      "d": "관람자 기준 세로 위치예요.",
+      "descEn": "Vertical position within the frame.",
+      "img": "img/guide/position-frame-top.svg",
+      "group": "vertical"
+    },
+    {
+      "id": "position-frame-bottom",
+      "c": "position",
+      "k": "화면 하단",
+      "e": "Frame bottom",
+      "ko": "화면 하단에 위치",
+      "en": "at the bottom of the frame",
+      "d": "관람자 기준 세로 위치예요.",
+      "descEn": "Vertical position within the frame.",
+      "img": "img/guide/position-frame-bottom.svg",
+      "group": "vertical"
+    },
+    {
+      "id": "environment-opening-door",
+      "c": "environment",
+      "k": "문 열기",
+      "e": "Opening a door",
+      "ko": "문을 열고 있음",
+      "en": "opening a door",
+      "d": "손으로 문을 밀거나 당겨 열어요.",
+      "descEn": "Use a hand to pull or push a door open.",
+      "img": "img/guide/environment-opening-door.svg",
+      "group": ""
+    },
+    {
+      "id": "environment-leaning-against-wall",
+      "c": "environment",
+      "k": "벽에 기대기",
+      "e": "Leaning against a wall",
+      "ko": "벽에 기대고 있음",
+      "en": "leaning against a wall",
+      "d": "등이나 어깨를 벽에 대고 몸을 지탱해요.",
+      "descEn": "Rest the shoulder or back against the wall.",
+      "img": "img/guide/environment-leaning-against-wall.svg",
+      "group": ""
+    },
+    {
+      "id": "relative-facing-each-other",
+      "c": "relative",
+      "k": "서로 마주 보기",
+      "e": "Facing each other",
+      "ko": "서로 마주 보도록 배치",
+      "en": "positioned facing each other",
+      "d": "두 인물의 몸이 서로를 향하도록 배치해요.",
+      "descEn": "Place both people so their bodies face one another.",
+      "img": "img/guide/relative-facing-each-other.svg",
+      "group": "orientation"
     }
   ]
 }

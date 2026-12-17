@@ -33,10 +33,27 @@ export const initial = () => ({
   custom: [] as Word[],
 });
 export type State = ReturnType<typeof initial>;
-export const scene =
-  "subject count look dress pose action relation position plane background density season time weather objects".split(
-    " ",
-  );
+export const sceneFields = [
+  "subject",
+  "count",
+  "background",
+  "objects",
+  "season",
+  "time",
+  "weather",
+  "density",
+];
+export const commonFields = [
+  "look",
+  "dress",
+  "pose",
+  "action",
+  "environment",
+  "relation",
+  "position",
+  "plane",
+];
+export const scene = [...sceneFields, ...commonFields];
 export const clothing = [
   "top",
   "bottom",
@@ -46,45 +63,73 @@ export const clothing = [
   "hat",
   "glasses",
 ];
-export const modifiers = ["dye", "pattern", "fabric", "fit"];
-export const personGroups: Record<string, string[]> = {
-  "기본 정보": ["sex", "age", "heritage", "impression"],
-  "얼굴 및 외모":
-    "look face eye iris brow nose lips jaw cheek complexion skin beard makeup".split(
+export const modifiers = ["dye", "fabric", "pattern", "fit", "wear"];
+const groupsById = {
+  basic: { title: "기본 정보", keys: ["sex", "age", "heritage", "impression"] },
+  body: {
+    title: "체형 및 신체 특징",
+    keys: ["height", "body", "ratio", "shoulders"],
+  },
+  face: {
+    title: "얼굴 및 외모",
+    keys: "face jaw cheek eye iris brow nose lips complexion skin beard makeup look".split(
       " ",
     ),
-  헤어스타일: "length color strand hair bang part".split(" "),
-  체형: ["body", "height", "shoulders", "ratio"],
-  "의상 세부": ["dress", "fashion", ...clothing, "extra"],
-  "표정 및 시선": ["expression", "gaze"],
-  "기본 자세": ["pose", "direction"],
-  "신체 부위별 자세":
-    "head torso arms leftArm rightArm leftHand rightHand legs leftLeg rightLeg".split(
+  },
+  hair: {
+    title: "헤어스타일",
+    keys: "length strand hair bang part color".split(" "),
+  },
+  clothing: {
+    title: "의상 및 액세서리",
+    keys: ["dress", "fashion", ...clothing, "extra"],
+  },
+  basePose: { title: "기본 자세", keys: ["pose", "direction"] },
+  bodyPose: {
+    title: "신체 부위별 자세",
+    keys: "head torso arms leftArm rightArm leftHand rightHand legs leftLeg rightLeg".split(
       " ",
     ),
-  행동: ["action", "relation"],
-  "화면 내 위치": ["position", "plane"],
+  },
+  expression: { title: "표정 및 시선", keys: ["expression", "gaze"] },
+  action: { title: "행동", keys: ["action", "environment", "relation"] },
+  position: { title: "화면 내 위치", keys: ["position", "plane"] },
 };
-const sections = Object.values(personGroups);
-export const person = sections.flat();
+export const personGroups = Object.entries(groupsById).map(([id, group]) => ({
+  id,
+  ...group,
+}));
+export const person = personGroups.flatMap((group) => group.keys);
 export const groups = [
   "medium art texture",
   "quality detail shot angle composition lens cameraSide focal perspective focus",
   "tone palette mood light strength lighting",
 ].map((s) => s.split(" "));
-const personal = sections.map((keys) =>
-  keys.includes("dress")
-    ? [...keys, ...clothing.flatMap((c) => modifiers.map((m) => c + "." + m))]
-    : keys,
+const garmentAttributes = clothing.flatMap((c) =>
+  modifiers.map((m) => c + "." + m),
 );
+const personalFields = [...person, ...garmentAttributes];
+const personScopes: Record<string, string[]> = {
+  "인물 기본": groupsById.basic.keys,
+  "외모 및 의상": [
+    ...groupsById.face.keys,
+    ...groupsById.hair.keys,
+    ...groupsById.body.keys,
+    ...groupsById.clothing.keys,
+    ...garmentAttributes,
+  ],
+  "표정 및 시선": groupsById.expression.keys,
+  "인물 자세": [
+    ...groupsById.basePose.keys,
+    ...groupsById.bodyPose.keys,
+    ...groupsById.action.keys,
+  ],
+  "위치 및 상호작용": groupsById.position.keys,
+};
 const scopes: Record<string, string[]> = {
   주제: ["ko", "en"],
   장면: scene,
-  "인물 기본": personal[0],
-  "외모 및 의상": personal.slice(1, 5).flat(),
-  "표정 및 시선": personal[5],
-  "인물 자세": personal.slice(6, 9).flat(),
-  "위치 및 상호작용": personal[9],
+  ...personScopes,
   "스타일 및 표현 방식": groups[0],
   품질: ["quality", "detail"],
   "카메라 및 구도": groups[1].slice(2),
@@ -92,7 +137,11 @@ const scopes: Record<string, string[]> = {
   네거티브: ["negative"],
 };
 export const allScopes = Object.keys(scopes);
-export const peopleScopes = allScopes.slice(2, 7);
+export const peopleScopes = Object.keys(personScopes);
+export function garmentModifiers(c: string) {
+  if (["shoe", "hat", "glasses"].includes(c)) return modifiers.slice(0, 3);
+  return modifiers;
+}
 export function applyScopes(target: Draft, source: Draft, selected: string[]) {
   if (allScopes.every((k) => selected.includes(k))) return clone(source);
   const d = clone(target);
@@ -124,7 +173,7 @@ export function applyScopes(target: Draft, source: Draft, selected: string[]) {
   else if (peopleScopes.some((k) => selected.includes(k)))
     for (const p of source.people) {
       let dest = d.people.find((t) => t.n === p.n);
-      const allowed = personal.flat();
+      const allowed = personalFields;
       if (!dest) {
         if (
           !allowed.some((k) => keys.includes(k) && p.fields[k]) &&
@@ -283,8 +332,9 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
     warnings.push("피사체 여럿 · 추가한 인물 1명 (부분 설정 가능)");
   const ko = lang === "ko";
   const name = (n: number) => (ko ? "인물 " : "Person ") + n;
-  const start = [direct(d, "주제"), ...parts(d.fields, scene.slice(0, 4))];
+  const start = [direct(d, "주제"), ...parts(d.fields, ["subject", "count"])];
   const positions: string[] = [];
+  const pairSeen = new Set<string>();
   const people = d.people
     .map((p) => {
       const label = name(p.n),
@@ -292,12 +342,58 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
         fs = p.fields;
       checkGroups(fs, prefix);
       const has = (c: string) => !!fs[c]?.ids.length;
-      for (const [pair, l, r] of [
+      const conflicts: Record<string, string> = {
+        "arms-arms-folded":
+          "relaxed-at-side|extended-forward|extended-sideways|raised-overhead|elbow-straight|hand-on-hip|behind-head|behind-back",
+        "arms-arms-spread-wide":
+          "relaxed-at-side|extended-forward|raised-overhead|hand-on-hip|behind-head|behind-back",
+        "arms-both-arms-raised":
+          "relaxed-at-side|extended-sideways|hand-on-hip|behind-back",
+        "arms-hands-behind-head":
+          "relaxed-at-side|extended-forward|hand-on-hip|behind-back",
+        "arms-hands-behind-back":
+          "relaxed-at-side|extended-forward|raised-overhead|hand-on-hip|behind-head",
+        "legs-legs-together":
+          "stepping-forward|stretched-back|extended-sideways|lifted|crossed-over-the-other",
+        "legs-legs-apart": "crossed-over-the-other",
+        "legs-legs-crossed": "extended-sideways",
+      };
+      for (const [pair, left, right] of [
         ["arms", "leftArm", "rightArm"],
         ["legs", "leftLeg", "rightLeg"],
       ]) {
-        if (has(pair) && (has(l) || has(r)))
+        const conflict = conflicts[fs[pair]?.ids[0]];
+        if (
+          conflict &&
+          [left, right].some((key) =>
+            fs[key]?.ids.some((id) =>
+              new RegExp("(?:" + conflict + ")$").test(id),
+            ),
+          )
+        )
           warnings.push(prefix + cats[pair].title + " 및 개별 자세 확인");
+      }
+      for (const key of ["pose", "direction", "position", "plane"]) {
+        const common = d.fields[key]?.ids[0],
+          individual = fs[key]?.ids[0];
+        if (
+          common &&
+          individual &&
+          common !== individual &&
+          ((key === "direction" &&
+            [common, individual].every((id) =>
+              /facing-forward|facing-away/.test(id),
+            )) ||
+            (key === "pose" &&
+              /standing/.test(common + individual) &&
+              /lying/.test(common + individual)) ||
+            key === "plane" ||
+            (key === "position" &&
+              [common, individual].every((id) =>
+                /on-the-left|on-the-right/.test(id),
+              )))
+        )
+          warnings.push(prefix + "공통 설정과 " + cats[key].title + " 확인");
       }
       if (
         has("pose") &&
@@ -312,36 +408,35 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
           fs.hair.ids.includes("hair-curly-hair"))
       )
         warnings.push(prefix + "긴 생머리와 길이·질감 확인");
-      if (fs.hair?.ids.includes("hair-curly-hair") && has("strand"))
-        warnings.push(prefix + "곱슬머리와 머리 질감 확인");
-      if (has("full") && (has("top") || has("bottom")))
-        warnings.push(prefix + "전신 의복과 상·하의 겹침 확인");
       if (
-        fs.arms?.ids.some((id) => id.includes("hands-behind")) &&
-        (has("leftHand") || has("rightHand"))
+        fs.hair?.ids.includes("hair-curly-hair") &&
+        fs.strand?.ids.includes("strand-straight-hair")
       )
-        warnings.push(prefix + "양손 위치와 손 동작 확인");
+        warnings.push(prefix + "곱슬머리와 머리 질감 확인");
+      if (
+        fs.full?.ids.includes("full-one-piece-swimsuit") &&
+        (has("top") || has("bottom"))
+      )
+        warnings.push(prefix + "수영복과 상·하의의 겹쳐 입기 확인");
       if (
         fs.pose?.ids.includes("pose-standing-with-feet-apart") &&
         fs.legs?.ids.includes("legs-legs-together")
       )
         warnings.push(prefix + "서기와 양다리 간격 확인");
-      const placement = unique(parts(fs, ["position", "plane"], prefix));
-      if (placement) positions.push(label + ": " + placement);
       const values = person.flatMap((c) => {
-        if (c === "position" || c === "plane") return [];
-
         if (!clothing.includes(c)) return parts(fs, [c], prefix);
         const garment = unique(parts(fs, [c], prefix));
-        const attrs = modifiers.map((m) =>
+        const attrs = modifiers.slice(0, 3).map((m) =>
           parts(fs, [c + "." + m], prefix + cats[c].title + " · ")
             .filter(Boolean)
             .join(" "),
         );
-        if (!garment && attrs.some(Boolean))
+        const fit = unique(
+          parts(fs, [c + ".fit", c + ".wear"], prefix + cats[c].title + " · "),
+        );
+        if (!garment && (attrs.some(Boolean) || fit))
           warnings.push(prefix + cats[c].title + " 종류를 선택하세요");
         if (!garment) return [];
-        const fit = attrs.pop();
         return [
           [...attrs, garment].filter(Boolean).join(" ") +
             (fit ? " (" + fit + ")" : ""),
@@ -363,7 +458,7 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
     checkGroups(link.fields, name(link.from) + " → " + name(link.to) + " · ");
     const a = name(link.from),
       b = name(link.to);
-    for (const c of ["relation", "relative"]) {
+    for (const c of ["relative", "relation"]) {
       const f = link.fields[c];
       if (!f) continue;
       const shared: string[] = [];
@@ -385,7 +480,52 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
             "leans on the shoulder of",
           ],
         };
-        if (c === "relative" && !id.endsWith("heights") && !id.startsWith("u-"))
+        const symmetric =
+          (c === "relation" &&
+            !Object.hasOwn(directed, id) &&
+            !id.startsWith("u-")) ||
+          [
+            "relative-close-to",
+            "relative-far-from",
+            "relative-at-different-heights",
+            "relative-facing-each-other",
+          ].includes(id);
+        if (symmetric) {
+          const canonical = {
+            "action-having-a-conversation": "relation-talking-together",
+            "relative-facing-each-other": "relation-facing-each-other",
+          } as Record<string, string>;
+          const key = [
+            Math.min(link.from, link.to),
+            Math.max(link.from, link.to),
+            canonical[id] ?? id,
+          ].join("/");
+          if (pairSeen.has(key)) continue;
+          pairSeen.add(key);
+        }
+        const horizontal = [
+          "position-on-the-left",
+          "position-in-the-middle",
+          "position-on-the-right",
+        ];
+        const fromRank = horizontal.indexOf(
+          d.people
+            .find((p) => p.n === link.from)
+            ?.fields.position?.ids.find((id) => horizontal.includes(id)) ?? "",
+        );
+        const toRank = horizontal.indexOf(
+          d.people
+            .find((p) => p.n === link.to)
+            ?.fields.position?.ids.find((id) => horizontal.includes(id)) ?? "",
+        );
+        if (
+          fromRank >= 0 &&
+          toRank >= 0 &&
+          ((id === "relative-to-the-left-of" && fromRank > toRank) ||
+            (id === "relative-to-the-right-of" && fromRank < toRank))
+        )
+          warnings.push(a + " · " + b + "의 화면 위치와 상대 위치 확인");
+        if (c === "relative" && !symmetric && !id.startsWith("u-"))
           positions.push(
             ko
               ? a +
@@ -414,7 +554,7 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
     }
   }
   const end = parts(d.fields, [
-    ...scene.slice(4),
+    ...sceneFields.slice(2),
     ...groups[0],
     "quality",
     "detail",
@@ -432,13 +572,14 @@ export function compose(d: Draft, index: Map<string, Word>, lang: Lang) {
     people.length || interactions.length || positions.length
       ? [
           unique(start),
+          unique(parts(d.fields, commonFields)),
           ...people,
-          ...new Set([...interactions, ...positions]),
+          ...new Set([...positions, ...interactions]),
           unique(end),
         ]
           .filter(Boolean)
           .join("\n")
-      : unique([...start, ...end]);
+      : unique([...start, ...parts(d.fields, commonFields), ...end]);
   const negative = unique(parts(d.fields, ["negative"]));
   return { text, negative, missing, lost, warnings };
 }
@@ -477,6 +618,32 @@ export function validate(s: State) {
       w,
     ]),
   );
+  // Version 1 backups used the same fields for wearing styles and some object actions.
+  function relocate(fs: Fields | undefined, from: string, to: string) {
+    const old = fs?.[from];
+    if (!fs || !Array.isArray(old?.ids)) return;
+    const moved = old.ids.filter(
+      (id) => known.get(id)?.c === to.split(".").at(-1),
+    );
+    if (!moved.length) return;
+    const next = fs[to] ?? { ids: [], ko: "", en: "" };
+    if (!Array.isArray(next.ids)) throw Error("invalid");
+    fs[to] = { ...next, ids: [...new Set([...next.ids, ...moved])] };
+    old.ids = old.ids.filter((id) => !moved.includes(id));
+  }
+  for (const draft of [
+    s.draft,
+    ...(Array.isArray(s.items) ? s.items.map((item) => item?.draft) : []),
+  ]) {
+    relocate(draft?.fields, "action", "environment");
+    relocate(draft?.fields, "action", "relation");
+    if (!Array.isArray(draft?.people)) continue;
+    for (const p of draft.people) {
+      relocate(p?.fields, "action", "environment");
+      relocate(p?.fields, "action", "relation");
+      for (const c of clothing) relocate(p?.fields, c + ".fit", c + ".wear");
+    }
+  }
   const fields = (fs: Fields, keys: string[]) =>
     fs &&
     typeof fs === "object" &&
@@ -513,7 +680,7 @@ export function validate(s: State) {
       (p) =>
         Number.isSafeInteger(p.n) &&
         p.n > 0 &&
-        fields(p.fields, personal.flat()),
+        fields(p.fields, personalFields),
     );
   if (
     s.version !== 1 ||

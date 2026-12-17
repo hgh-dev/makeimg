@@ -124,16 +124,20 @@ test("person editor, interaction, both viewport orientations and reload", async 
     .first()
     .click();
   await p.getByText("오른팔 앞으로 뻗음", { exact: true }).click();
-  await expect(p.locator(".preview")).toContainText("오른팔을 앞으로");
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue(/오른팔을 앞으로/);
   await p.getByText("상호작용 추가").click();
-  await p.locator(".fields button").filter({ hasText: "상호작용" }).click();
+  await p
+    .locator(".fields button")
+    .filter({ hasText: "상호작용 종류" })
+    .click();
   await p.getByText("물건 건네기", { exact: true }).click();
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await expect(p.locator(".heading small")).toContainText("자동 저장됨");
   await p.reload();
   await expect(p.locator(".paper textarea")).toHaveValue(/인물 2에게 물건/);
   await p.getByText("신체 부위별 자세").first().click();
+  await p.locator("[data-group=basePose] .group-toggle").first().click();
   for (const [a, b] of [
     [320, 832],
     [390, 844],
@@ -147,7 +151,10 @@ test("person editor, interaction, both viewport orientations and reload", async 
       [b, a],
     ]) {
       await p.setViewportSize({ width, height });
-      await p.getByRole("button", { name: /^자세/ }).first().click();
+      await p
+        .getByRole("button", { name: /^기본 자세 ＋/ })
+        .first()
+        .click();
       await p.getByLabel("하위 분류").selectOption("눕기");
       await expect(p.locator(".card")).toHaveCount(4);
       expect(
@@ -168,7 +175,7 @@ test("save only style, apply over a new topic", async ({ page: p }) => {
   await p.goto("./");
   await p.locator(".tile").first().click();
   await p.locator(".card").nth(1).click();
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await p.getByText("프리셋 저장").click();
   await p.getByText("해제", { exact: true }).click();
   await p.locator(".ranges label").filter({ hasText: "스타일" }).click();
@@ -215,15 +222,15 @@ test("the eight body regions combine and survive a backup with a scoped item", (
     expect(output.warnings).toEqual([]);
   }
 });
-test("picker can register, filter, preview and clear a garment modifier", async ({
+test("picker can register, filter, apply and clear a garment modifier", async ({
   page: p,
 }) => {
   await p.goto("./");
   await p.getByText("인물 추가").click();
-  await p.getByText("옷차림과 소품").click();
+  await p.getByText("의상 및 액세서리").click();
   await p.locator(".fields button").filter({ hasText: /^상의/ }).click();
   await p.locator(".card").first().click();
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await p.locator(".attributes button").first().click();
   await p.getByText("키워드 등록", { exact: false }).click();
   await p.getByLabel("한국어 명칭").fill("청록색");
@@ -232,9 +239,12 @@ test("picker can register, filter, preview and clear a garment modifier", async 
   await p.locator(".card").first().click();
   await p.locator(".filters button").first().click();
   await expect(p.locator(".card")).toHaveCount(1);
-  await expect(p.locator(".preview")).toContainText("청록색 셔츠");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue("인물 1: 청록색 셔츠");
+  await p.locator(".attributes button").first().click();
   await p.getByText("선택 해제").click();
-  await expect(p.locator(".preview")).toHaveText("인물 1: 셔츠");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue("인물 1: 셔츠");
 });
 test("centered modal, list layout and multiple bilingual inputs", async ({
   page: p,
@@ -267,13 +277,139 @@ test("centered modal, list layout and multiple bilingual inputs", async ({
   await p.getByLabel("직접 입력 추가").click();
   await p.getByLabel("한국어 표현 2").fill("번짐");
   await p.getByLabel("영어 표현 2").fill("bleeding");
-  await expect(p.locator(".preview")).toHaveText("수묵, 번짐");
-  await p.keyboard.press("Escape");
+  await expect(p.locator(".paper textarea")).toHaveValue("");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue("수묵, 번짐");
   await expect(p.locator(".heading small")).toContainText("자동 저장됨");
   await p.reload();
   await p.getByText("English").click();
   await expect(p.locator(".paper textarea")).toHaveValue("ink, bleeding");
   await p.locator(".tile").first().click();
   await p.getByLabel("입력 2 삭제").click();
-  await expect(p.locator(".preview")).toHaveText("ink");
+  await p.getByLabel("영어 표현 1").fill("discard this");
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".paper textarea")).toHaveValue("ink, bleeding");
+  await p.locator(".tile").first().click();
+  await expect(p.getByLabel("영어 표현 2")).toHaveValue("bleeding");
+  await p.getByLabel("입력 2 삭제").click();
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue("ink");
+});
+test("legacy clothing and action fields migrate with the same IDs and preset scopes", () => {
+  const state = initial();
+  state.draft.people.push({
+    n: 1,
+    fields: {
+      top: field("top-button-up-shirt"),
+      "top.fit": field("fit-with-rolled-sleeves"),
+      action: field("action-reading", "action-walking"),
+      relation: field("relation-holding-hands"),
+      position: field("position-on-the-left"),
+    },
+  });
+  state.items.push({ name: "기존", kind: "프리셋", draft: state.draft });
+  const restored = validate(JSON.parse(JSON.stringify(state)));
+  const [saved] = restored.items;
+  const target = blank();
+  target.people = [{ n: 1, fields: { face: field("face-square-face") } }];
+  const pose = applyScopes(target, saved.draft, ["인물 자세"]);
+  expect(pose.people[0].fields.face).toEqual(target.people[0].fields.face);
+  expect(pose.people[0].fields.environment.ids).toEqual(["action-reading"]);
+  expect(pose.people[0].fields.relation.ids).toEqual([
+    "relation-holding-hands",
+  ]);
+  const outfit = applyScopes(pose, saved.draft, ["외모 및 의상"]);
+  expect(outfit.people[0].fields["top.wear"].ids).toEqual([
+    "fit-with-rolled-sleeves",
+  ]);
+  const located = applyScopes(outfit, saved.draft, ["위치 및 상호작용"]);
+  expect(compose(located, index, "en").text).toMatch(
+    /Person 1:.*shirt.*rolled sleeves.*Walking.*Reading.*Holding hands.*left/i,
+  );
+  expect(validate(JSON.parse(JSON.stringify(restored)))).toEqual(restored);
+});
+
+test("complementary poses are accepted and reciprocal links are emitted once", () => {
+  const d = blank();
+  d.people = [
+    {
+      n: 1,
+      fields: {
+        arms: field("arms-arms-folded"),
+        rightArm: field("rightArm-right-arm-bent-at-the-elbow"),
+        head: field("head-head-turned-right"),
+        gaze: field("gaze-looking-at-the-camera"),
+      },
+    },
+    { n: 2, fields: {} },
+  ];
+  d.links = [
+    {
+      from: 1,
+      to: 2,
+      fields: {
+        relation: field("relation-holding-hands", "relation-looking-at"),
+      },
+    },
+    {
+      from: 2,
+      to: 1,
+      fields: {
+        relation: field("relation-holding-hands", "relation-looking-at"),
+      },
+    },
+  ];
+  const result = compose(d, index, "en");
+  expect(result.warnings).toEqual([]);
+  expect(result.text.match(/Holding hands/gi)).toHaveLength(1);
+  expect(result.text).toContain("Person 1 looks at Person 2");
+  expect(result.text).toContain("Person 2 looks at Person 1");
+  d.people[0].fields.rightArm = field("rightArm-right-arm-raised-overhead");
+  expect(compose(d, index, "en").warnings).toHaveLength(1);
+});
+
+test("person accordion order, summary and accessible body diagram on mobile", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 320, height: 832 });
+  await p.goto("./");
+  await p.getByText("인물 추가").click();
+  const groups = p.locator(".person-group");
+  expect(
+    await groups.evaluateAll((nodes) =>
+      nodes.map((n) => (n as HTMLElement).dataset.group),
+    ),
+  ).toEqual([
+    "basic",
+    "body",
+    "face",
+    "hair",
+    "clothing",
+    "basePose",
+    "bodyPose",
+    "expression",
+    "action",
+    "position",
+  ]);
+  await expect(groups.first().locator(".group-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await p.getByText("신체 부위별 자세", { exact: true }).click();
+  const right = p.getByRole("button", { name: "도식 · 오른팔", exact: true });
+  const left = p.getByRole("button", { name: "도식 · 왼팔", exact: true });
+  expect((await right.boundingBox())!.x).toBeLessThan(
+    (await left.boundingBox())!.x,
+  );
+  await right.click();
+  await p.getByText("오른팔 앞으로 뻗음", { exact: true }).click();
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue(
+    /오른팔을 앞으로 뻗고 있다/,
+  );
+  await expect(p.locator(".pose-region.marked")).toHaveCount(1);
+  await p.locator("[data-group=bodyPose] .group-toggle").click();
+  await expect(p.locator("[data-group=bodyPose] .group-label")).toContainText(
+    "오른팔 앞으로 뻗음",
+  );
 });

@@ -28,8 +28,9 @@ test("live, single, multiple, direct, English, copy, negative", async ({
   const cards = p.locator(".card");
   await cards.first().click();
   await cards.nth(1).click();
+  await expect(out).toHaveValue("두 사람 & 바다");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await expect(out).toHaveValue("두 사람 & 바다, 수채화");
-  await p.keyboard.press("Escape");
   await p.locator(".tile").first().click();
   await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
   await p.keyboard.press("Escape");
@@ -37,14 +38,14 @@ test("live, single, multiple, direct, English, copy, negative", async ({
   await cards.first().click();
   await cards.nth(1).click();
   await p.getByPlaceholder("한국어 표현").fill("선");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await expect(out).toHaveValue(/붓 터치, 두꺼운 물감 질감, 선/);
-  await p.keyboard.press("Escape");
   await p.getByText("English").click();
   await expect(p.locator(".warn")).toContainText("주제");
   await expect(out).toHaveValue("Watercolor, Fine brushwork, Impasto");
   await p.locator(".negative").click();
   await cards.first().click();
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await expect(p.locator("aside textarea").last()).toHaveValue("Blur");
   await p.getByText("한국어", { exact: true }).click();
   await p.locator("aside .primary").click();
@@ -57,9 +58,11 @@ test("people and library snapshot restore", async ({ page: p }) => {
   await p.goto("./");
   for (let i = 0; i < 2; i++) {
     await p.getByText("인물 추가").click();
-    await p.locator("details").nth(i).getByText("의상").click();
+    const person = p.locator(".person-group[data-group=clothing]").nth(i);
+    await person.getByText("의상 및 액세서리", { exact: true }).click();
+    await person.getByRole("button", { name: /^전체 의상/ }).click();
     await p.locator(".card").nth(i).click();
-    await p.keyboard.press("Escape");
+    await p.getByRole("button", { name: "완료", exact: true }).click();
   }
   const out = p.locator(".paper textarea");
   await expect(out).toHaveValue("인물 1: 티셔츠\n인물 2: 원피스");
@@ -120,7 +123,6 @@ test("offline boot and selection", async ({ page: p, context }) => {
   await p.reload();
   await p.locator(".tile").first().click();
   await p.locator(".card").first().click();
-  await expect(p.locator(".paper textarea")).toHaveValue("실사 사진");
   await expect
     .poll(() =>
       p
@@ -129,6 +131,8 @@ test("offline boot and selection", async ({ page: p, context }) => {
         .evaluate((i: HTMLImageElement) => i.naturalWidth),
     )
     .toBeGreaterThan(0);
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(p.locator(".paper textarea")).toHaveValue("실사 사진");
 });
 test("responsive layouts", async ({ page: p }) => {
   await p.goto("./");
@@ -180,18 +184,28 @@ test("offline persistence, copy and cached catalog images", async ({
   await p.reload();
   await expect(p.locator(".paper textarea")).toHaveValue("오프라인");
 });
-test("keyword search, exclusivity, clearing and mobile preview", async ({
+test("keyword search, exclusivity and clearing on mobile", async ({
   page: p,
 }) => {
   await p.setViewportSize({ width: 375, height: 740 });
   await p.goto("./");
-  await p.locator(".tile").nth(8).click();
+  const tile = p.locator(".tile").nth(8);
+  const result = p.locator(".paper textarea");
+  await tile.click();
   await p.locator(".card").first().click();
   await p.getByPlaceholder("키워드 검색").fill("Telephoto");
   await p.locator(".card").click();
-  await expect(p.locator(".preview")).toHaveText("망원");
+  await expect(result).toHaveValue("");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(result).toHaveValue("망원");
+  await tile.click();
   await p.getByText("선택 해제").click();
-  await expect(p.locator(".preview")).toHaveText("프롬프트 미리보기");
+  await p.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(result).toHaveValue("망원");
+  await tile.click();
+  await p.getByText("선택 해제").click();
+  await p.getByRole("button", { name: "완료", exact: true }).click();
+  await expect(result).toHaveValue("");
 });
 test("saved original survives deletion, keyword fallback and invalid import", async ({
   page: p,
@@ -206,7 +220,7 @@ test("saved original survives deletion, keyword fallback and invalid import", as
   await p.keyboard.press("Escape");
   await p.locator(".tile").first().click();
   await p.locator(".card").first().click();
-  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "완료", exact: true }).click();
   await p.locator(".saves button").first().click();
   await p.locator("form input").fill("나의 작업");
   await p.locator("form .primary").click();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BodyPose from "./BodyPose.vue";
 import { supported, checkUpdate, updateMessage, updateReady } from "./updates";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import {
@@ -18,6 +19,15 @@ import {
   UserRound,
   Palette,
   ScanLine,
+  Ruler,
+  Smile,
+  Shirt,
+  Footprints,
+  PersonStanding,
+  MapPin,
+  Scissors,
+  Move,
+  ContactRound,
   SunMedium,
   Sparkles,
   Copy,
@@ -36,6 +46,9 @@ import {
 import {
   cats,
   scene,
+  sceneFields,
+  commonFields,
+  garmentModifiers,
   personGroups,
   clothing,
   modifiers,
@@ -53,6 +66,7 @@ import {
   persist,
   toggle,
   validate,
+  type Field,
   type Fields,
   type Person,
   type Word,
@@ -212,7 +226,8 @@ function selectScope(i: Item) {
   open("적용 범위");
 }
 const isPicker = computed(() => panel.value === "선택");
-const active = computed(() => target.value[fieldKey.value]!);
+const emptyField = (): Field => ({ ko: "", en: "", ids: [] });
+const active = ref<Field>(emptyField());
 const find = (v: string) =>
   v.toLowerCase().includes(query.value.trim().toLowerCase());
 const matches = (w: Word) =>
@@ -222,7 +237,8 @@ const options = computed(() =>
     (w) =>
       (!selectedOnly.value || active.value.ids.includes(w.id)) &&
       (!subgroup.value || (w.sub || "기타") === subgroup.value) &&
-      matches(w),
+      matches(w) &&
+      pickerAllows(w),
   ),
 );
 const list = computed(() =>
@@ -276,6 +292,56 @@ function close() {
   dialog.value?.close();
   panel.value = "";
 }
+const groupIcons: Record<string, typeof UserRound> = {
+  basic: ContactRound,
+  body: Ruler,
+  face: UserRound,
+  hair: Scissors,
+  clothing: Shirt,
+  basePose: PersonStanding,
+  bodyPose: Move,
+  expression: Smile,
+  action: Footprints,
+  position: MapPin,
+};
+function groupKeys(keys: string[], p: Person) {
+  return keys.filter((c) => c !== "relation" || !!summary(c, p.fields));
+}
+function groupValues(keys: string[], p: Person) {
+  return groupKeys(keys, p)
+    .flatMap((c) => [
+      c,
+      ...(clothing.includes(c) ? modifiers.map((m) => c + "." + m) : []),
+    ])
+    .map((c) => summary(c, p.fields))
+    .filter(Boolean);
+}
+function personLabel(p: Person) {
+  const labels = ["age", "sex", "impression"]
+    .map((c) => summary(c, p.fields))
+    .filter(Boolean);
+  return "인물 " + p.n + (labels.length ? " · " + labels.join(" ") : "");
+}
+function groupOpen(n: number, id: string) {
+  return expandedGroups.value[n + id] ?? id === "basic";
+}
+function pickerAllows(w: Word) {
+  if (w.id === "action-having-a-conversation")
+    return active.value.ids.includes(w.id);
+  if (
+    w.c !== "wear" ||
+    active.value?.ids.includes(w.id) ||
+    w.id.startsWith("u-")
+  )
+    return true;
+  const garment = fieldKey.value.split(".")[0];
+  if (garment === "wear") return true;
+  if (w.group === "tuck") return garment === "top";
+  if (w.group === "cuffs") return garment === "bottom";
+  if (["closure", "sleeves"].includes(w.group))
+    return ["top", "full", "outer"].includes(garment);
+  return true;
+}
 function pick(
   c: string,
   p?: Person,
@@ -288,8 +354,19 @@ function pick(
   fieldKey.value = key;
   subgroup.value = "";
   selectedOnly.value = false;
-  fs[key] ??= { ko: "", en: "", ids: [] };
+  active.value = fs[key] ? clone(fs[key]) : emptyField();
   open("선택");
+}
+function applyPicker() {
+  const field = clone(active.value);
+  field.extra = field.extra?.filter(({ ko, en }) => ko.trim() || en.trim());
+  if (!field.extra?.length) delete field.extra;
+  const fields = target.value;
+  const key = fieldKey.value;
+  if (field.ids.length || field.ko.trim() || field.en.trim() || field.extra)
+    fields[key] = field;
+  else delete fields[key];
+  close();
 }
 async function addInput() {
   const field = active.value;
@@ -311,6 +388,7 @@ function addPerson() {
       ...d.value.people.map((p) => p.n),
       ...(d.value.links ?? []).flatMap((l) => [l.from, l.to]),
     ) + 1;
+  for (const { id } of personGroups) delete expandedGroups.value[n + id];
   d.value.people.push({ n, fields: {} });
 }
 function reset() {
@@ -584,20 +662,41 @@ document.addEventListener("focusout", () => {
             <button class="outline" @click="addPerson">
               <UserRound />인물 추가<Plus /></button
             ><button class="outline" @click="more = !more">
-              <SlidersHorizontal />세부 설정<component
+              <SlidersHorizontal />장면 설정<component
                 :is="more ? ChevronUp : ChevronDown"
               />
             </button>
           </div>
           <div class="fields" v-if="more">
             <button
-              v-for="c in scene"
+              v-for="c in sceneFields"
               @click="pick(c)"
               :class="{ selected: summary(c) }"
             >
               {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
             </button>
           </div>
+          <details v-if="more" class="common-settings">
+            <summary>
+              전체 피사체 공통 설정
+              <small>{{
+                commonFields
+                  .map((c) => summary(c))
+                  .filter(Boolean)
+                  .join(" · ")
+              }}</small>
+            </summary>
+            <div class="fields">
+              <button
+                v-for="c in commonFields"
+                :key="c"
+                @click="pick(c)"
+                :class="{ selected: summary(c) }"
+              >
+                {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
+              </button>
+            </div>
+          </details>
           <details open v-for="p in d.people" :key="p.n">
             <summary>
               인물 {{ p.n }}
@@ -605,75 +704,97 @@ document.addEventListener("focusout", () => {
                 <Trash2 />
               </button>
             </summary>
-            <div class="fields">
-              <button
-                @click="pick('dress', p)"
-                :class="{ selected: summary('dress', p.fields) }"
-              >
-                의상<small>{{ summary("dress", p.fields) || "＋" }}</small>
-              </button>
-              <button
-                @click="pick('pose', p)"
-                :class="{ selected: summary('pose', p.fields) }"
-              >
-                자세<small>{{ summary("pose", p.fields) || "＋" }}</small>
-              </button>
-            </div>
             <div
-              v-for="(keys, label) in personGroups"
-              :key="label"
-              class="fold"
+              v-for="{ id, title, keys } in personGroups"
+              :key="id"
+              class="fold person-group"
+              :data-group="id"
             >
               <button
-                class="full row"
-                :aria-expanded="!!expandedGroups[p.n + label]"
-                @click="
-                  expandedGroups[p.n + label] = !expandedGroups[p.n + label]
-                "
+                class="full row group-toggle"
+                :aria-expanded="groupOpen(p.n, id)"
+                :aria-controls="'person-' + p.n + '-' + id"
+                @click="expandedGroups[p.n + id] = !groupOpen(p.n, id)"
               >
-                {{ label === "의상 세부" ? "옷차림과 소품" : label }}
-                <small>{{
-                  keys.filter((c) => summary(c, p.fields)).length || ""
-                }}</small><component
-                  class="push"
-                  :is="expandedGroups[p.n + label] ? ChevronUp : ChevronDown"
+                <component :is="groupIcons[id]" aria-hidden="true" />
+                <span class="group-label"
+                  ><strong>{{ title }}</strong
+                  ><small
+                    v-if="groupValues(keys, p).length"
+                    :title="groupValues(keys, p).join(' · ')"
+                    >{{ groupValues(keys, p).join(" · ") }}</small
+                  ></span
+                >
+                <span
+                  class="group-count"
+                  :aria-label="'설정 ' + groupValues(keys, p).length + '개'"
+                  >{{ groupValues(keys, p).length }}</span
+                >
+                <component
+                  :is="groupOpen(p.n, id) ? ChevronUp : ChevronDown"
+                  aria-hidden="true"
                 />
               </button>
-              <div class="fields" v-if="expandedGroups[p.n + label]">
-                <div v-for="c in keys" :key="c">
-                  <button
-                    class="full"
-                    @click="pick(c, p)"
-                    :class="{ selected: summary(c, p.fields) }"
-                  >
-                    {{ cats[c].title
-                    }}<small>{{ summary(c, p.fields) || "＋" }}</small>
-                  </button>
-                  <div
-                    v-if="
-                      clothing.includes(c) &&
-                      (summary(c, p.fields) ||
-                        modifiers.some((m) => summary(c + '.' + m, p.fields)))
-                    "
-                    class="attributes"
-                  >
+              <div v-if="groupOpen(p.n, id)" :id="'person-' + p.n + '-' + id">
+                <BodyPose
+                  v-if="id === 'bodyPose'"
+                  :selected="
+                    Object.fromEntries(
+                      keys.map((key) => [key, summary(key, p.fields)]),
+                    )
+                  "
+                  @pick="pick($event, p)"
+                />
+                <div class="fields">
+                  <div v-for="c in groupKeys(keys, p)" :key="c">
                     <button
-                      v-for="m in modifiers"
-                      @click="pick(m, p, p.fields, c + '.' + m)"
-                      :class="{ selected: summary(c + '.' + m, p.fields) }"
+                      class="full"
+                      @click="pick(c, p)"
+                      :class="{ selected: summary(c, p.fields) }"
                     >
-                      {{ cats[m].title
-                      }}<small>{{
-                        summary(c + "." + m, p.fields) || "＋"
-                      }}</small>
+                      {{
+                        c === "relation"
+                          ? "기존 인물 관계 (대상 미지정)"
+                          : cats[c].title
+                      }}<small>{{ summary(c, p.fields) || "＋" }}</small>
                     </button>
+                    <div
+                      v-if="
+                        clothing.includes(c) &&
+                        (summary(c, p.fields) ||
+                          modifiers.some((m) => summary(c + '.' + m, p.fields)))
+                      "
+                      class="attributes"
+                    >
+                      <small
+                        >종류를 바꾸면 이 품목의 속성이 유지됩니다. 종류를
+                        지우면 속성은 출력에서 제외됩니다.</small
+                      >
+                      <button
+                        v-for="m in modifiers.filter(
+                          (m) =>
+                            garmentModifiers(c).includes(m) ||
+                            summary(c + '.' + m, p.fields),
+                        )"
+                        @click="pick(m, p, p.fields, c + '.' + m)"
+                        :class="{ selected: summary(c + '.' + m, p.fields) }"
+                      >
+                        {{ cats[m].title
+                        }}<small>{{
+                          summary(c + "." + m, p.fields) || "＋"
+                        }}</small>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </details>
           <div v-if="d.people.length" class="row tally">
-            인물 {{ d.people.length }}명<button
+            <strong
+              >{{ d.people.length > 1 ? "인물 간 상호작용" : "인물" }} ·
+              {{ d.people.length }}명</strong
+            ><button
               v-if="d.people.length > 1"
               class="outline push"
               @click="addLink"
@@ -682,41 +803,45 @@ document.addEventListener("focusout", () => {
             </button>
           </div>
           <div v-for="(link, j) in d.links" class="fold">
-            <div class="row">
-              <select aria-label="주체" v-model="link.from">
-                <option
-                  v-for="p in d.people"
-                  :disabled="p.n === link.to"
-                  :value="p.n"
-                >
-                  인물 {{ p.n }}
-                </option>
-              </select>
+            <div class="row link-people">
+              <label
+                >주체<select aria-label="주체" v-model="link.from">
+                  <option
+                    v-for="p in d.people"
+                    :disabled="p.n === link.to"
+                    :value="p.n"
+                  >
+                    {{ personLabel(p) }}
+                  </option>
+                </select></label
+              >
               <button
                 aria-label="주체와 대상 교환"
                 @click="[link.from, link.to] = [link.to, link.from]"
               >
                 ⇄
               </button>
-              <select aria-label="대상" v-model="link.to">
-                <option
-                  v-for="p in d.people"
-                  :disabled="p.n === link.from"
-                  :value="p.n"
-                >
-                  인물 {{ p.n }}
-                </option>
-              </select>
+              <label
+                >대상<select aria-label="대상" v-model="link.to">
+                  <option
+                    v-for="p in d.people"
+                    :disabled="p.n === link.from"
+                    :value="p.n"
+                  >
+                    {{ personLabel(p) }}
+                  </option>
+                </select></label
+              >
               <button aria-label="상호작용 삭제" @click="d.links?.splice(j, 1)">
                 <Trash2 />
               </button>
             </div>
             <div class="fields">
               <button
-                v-for="c in ['relation', 'relative']"
+                v-for="c in ['relative', 'relation']"
                 @click="pick(c, undefined, link.fields)"
               >
-                {{ c === "relation" ? "상호작용" : cats[c].title
+                {{ c === "relation" ? "상호작용 종류" : cats[c].title
                 }}<small>{{ summary(c, link.fields) || "＋" }}</small>
               </button>
             </div>
@@ -881,7 +1006,7 @@ document.addEventListener("focusout", () => {
       aria-labelledby="dialog-title"
       ref="dialog"
       :class="{ picker: isPicker }"
-      @cancel="panel = ''"
+      @cancel.prevent="close"
       @click.self="close"
     >
       <div class="inside" v-if="panel">
@@ -990,16 +1115,13 @@ document.addEventListener("focusout", () => {
                 </button>
               </div>
             </div>
-            <div class="preview">
-              {{ result.warnings.join(" · ") }}
-              {{ result.missing.length ? langName + " 미완성 · " : ""
-              }}{{
-                category === "negative"
-                  ? result.negative
-                  : result.text || "프롬프트 미리보기"
-              }}
-            </div>
           </div>
+          <footer class="picker-actions row">
+            <button class="outline" type="button" @click="close">취소</button>
+            <button class="primary" type="button" @click="applyPicker">
+              완료
+            </button>
+          </footer>
         </template>
         <div v-else class="body">
           <div
