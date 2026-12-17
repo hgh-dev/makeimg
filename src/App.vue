@@ -35,7 +35,13 @@ import {
 import {
   cats,
   scene,
-  person,
+  personGroups,
+  clothing,
+  modifiers,
+  allScopes,
+  peopleScopes,
+  applyScopes,
+  removePerson,
   groups,
   words,
   blank,
@@ -159,16 +165,63 @@ const dialog = ref<HTMLDialogElement>(),
   opened = ref<Item>(),
   editing = ref<Word>(),
   busy = ref(false);
+const scope = ref<string[]>([...allScopes]);
+const available = ref<string[]>(allScopes);
+const applying = ref<Item>();
+const expandedGroups = ref<Record<string, boolean>>({});
+const subgroup = ref("");
+const selectedOnly = ref(false);
+const target = ref<Fields>({});
+const fieldKey = ref("");
+const fromPicker = ref(false);
+const broken = ref(new Set<string>());
+const byCategory = new Map<string, Word[]>();
+for (const word of words) {
+  if (!byCategory.has(word.c)) byCategory.set(word.c, []);
+  byCategory.get(word.c)!.push(word);
+}
+const bucket = computed(() => [
+  ...s.value.custom.filter((w) => w.c === category.value),
+  ...(byCategory.get(category.value) ?? []),
+]);
+
+const subgroups = computed(() => [
+  ...new Set(bucket.value.map((w) => w.sub || "기타")),
+]);
+function addLink() {
+  d.value.links ??= [];
+  d.value.links.push({
+    from: d.value.people[0].n,
+    to: d.value.people[1].n,
+    fields: {},
+  });
+}
+function drop(p: Person) {
+  if (
+    d.value.links?.some((l) => [l.from, l.to].includes(p.n)) &&
+    !confirm("인물과 연결된 상호작용도 삭제할까요?")
+  )
+    return;
+  removePerson(d.value, p.n);
+}
+function selectScope(i: Item) {
+  applying.value = i;
+  available.value = i.scope ?? allScopes;
+  scope.value = [...available.value];
+  open("적용 범위");
+}
 const isPicker = computed(() => panel.value === "선택");
-const active = computed(
-  () => (who.value?.fields ?? d.value.fields)[category.value]!,
-);
+const active = computed(() => target.value[fieldKey.value]!);
 const find = (v: string) =>
   v.toLowerCase().includes(query.value.trim().toLowerCase());
-const matches = (w: Word) => find([w.k, w.e, w.ko, w.en, w.d].join(" "));
+const matches = (w: Word) =>
+  find([w.k, w.e, w.ko, w.en, w.d, w.descEn].join(" "));
 const options = computed(() =>
-  [...s.value.custom, ...words].filter(
-    (w) => w.c === category.value && matches(w),
+  bucket.value.filter(
+    (w) =>
+      (!selectedOnly.value || active.value.ids.includes(w.id)) &&
+      (!subgroup.value || (w.sub || "기타") === subgroup.value) &&
+      matches(w),
   ),
 );
 const list = computed(() =>
@@ -195,7 +248,7 @@ function summary(c: string, fs: Fields = d.value.fields) {
   return f
     ? [
         ...f.ids.map((id) => index.value.get(id)?.k || "삭제된 키워드"),
-        f.ko.trim() || f.en.trim(),
+        ...[f, ...(f.extra ?? [])].map((row) => row.ko.trim() || row.en.trim()),
       ]
         .filter(Boolean)
         .join(", ")
@@ -222,18 +275,41 @@ function close() {
   dialog.value?.close();
   panel.value = "";
 }
-function pick(c: string, p?: Person) {
+function pick(
+  c: string,
+  p?: Person,
+  fs = p?.fields ?? d.value.fields,
+  key = c,
+) {
   category.value = c;
   who.value = p;
-  const fs = p?.fields ?? d.value.fields;
-  fs[c] ??= { ko: "", en: "", ids: [] };
+  target.value = fs;
+  fieldKey.value = key;
+  subgroup.value = "";
+  selectedOnly.value = false;
+  fs[key] ??= { ko: "", en: "", ids: [] };
   open("선택");
 }
+async function addInput() {
+  const field = active.value;
+  field.extra ??= [];
+  field.extra.push({ ko: "", en: "" });
+  await nextTick();
+  dialog.value
+    ?.querySelector<HTMLInputElement>(".inputLine:last-child input")
+    ?.focus();
+}
 function clear() {
+  delete active.value.extra;
   Object.assign(active.value, { ids: [], ko: "", en: "" });
 }
 function addPerson() {
-  const n = Math.max(0, ...d.value.people.map((p) => p.n)) + 1;
+  const n =
+    Math.max(
+      0,
+      ...d.value.people.map((p) => p.n),
+      ...(d.value.links ?? []).flatMap((l) => [l.from, l.to]),
+    ) + 1;
   d.value.people.push({ n, fields: {} });
 }
 function reset() {
@@ -246,6 +322,12 @@ function reset() {
 }
 function saveAs(k: string) {
   kind.value = k;
+  available.value = allScopes;
+  scope.value = [
+    ...(opened.value?.kind === k
+      ? (opened.value.scope ?? allScopes)
+      : allScopes),
+  ];
   title.value = (
     opened.value?.kind === k
       ? opened.value.name
@@ -255,26 +337,42 @@ function saveAs(k: string) {
 }
 function save(update = false) {
   if (!title.value.trim()) return;
+  if (!scope.value.length) return;
+  const draft = applyScopes(blank(), d.value, scope.value);
   const item = {
+    scope: [...scope.value],
     name: title.value.trim(),
     kind: kind.value,
-    draft: clone(d.value),
+    draft,
     saved: {
-      ko: compose(d.value, index.value, "ko"),
-      en: compose(d.value, index.value, "en"),
+      ko: compose(draft, index.value, "ko"),
+      en: compose(draft, index.value, "en"),
     },
   };
-  if (update && opened.value) Object.assign(opened.value, item);
-  else {
+  if (update && opened.value) {
+    if (
+      !confirm(
+        "기존 항목을 다음 범위로 다시 저장할까요? " + scope.value.join(", "),
+      )
+    )
+      return;
+    Object.assign(opened.value, item);
+  } else {
     s.value.items.unshift(item);
     opened.value = s.value.items[0];
   }
   close();
   toast("저장했습니다");
 }
-function load(i: Item) {
-  if (!confirm("현재 작업을 선택한 설정으로 교체할까요?")) return;
-  s.value.draft = clone(i.draft);
+function load(i: Item, keys = i.scope ?? allScopes) {
+  if (
+    !confirm(
+      (keys.length === allScopes.length ? "전체 설정" : keys.join(", ")) +
+        " 범위를 교체할까요?",
+    )
+  )
+    return;
+  s.value.draft = applyScopes(d.value, i.draft, keys);
   opened.value = i;
   more.value = scene.some((c) => summary(c));
   showEn.value = s.value.lang === "en" || !!d.value.en;
@@ -291,6 +389,7 @@ function remove(i: Item) {
   }
 }
 function edit(w?: Word) {
+  fromPicker.value = isPicker.value;
   editing.value = w
     ? clone(w)
     : {
@@ -312,10 +411,15 @@ function saveWord() {
   if (!w.k.trim() || !w.e.trim()) return;
   w.ko = w.ko.trim() || w.k.trim();
   w.en = w.en.trim() || w.e.trim();
+  broken.value.delete(w.id);
   const old = s.value.custom.find((v) => v.id === w.id);
   if (old) Object.assign(old, w);
   else s.value.custom.push(w);
-  open("키워드 관리");
+  if (fromPicker.value && category.value === w.c) {
+    subgroup.value = "";
+    selectedOnly.value = false;
+    open("선택");
+  } else open("키워드 관리");
 }
 function delWord(w: Word) {
   if (confirm("키워드를 삭제할까요? 저장된 작업에서 이 표현이 제외됩니다."))
@@ -469,27 +573,129 @@ async function copy(negative = false) {
               {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
             </button>
           </div>
-          <details open v-for="(p, j) in d.people" :key="p.n">
+          <details open v-for="p in d.people" :key="p.n">
             <summary>
               인물 {{ p.n }}
-              <button
-                aria-label="인물 삭제"
-                @click.prevent="d.people.splice(j, 1)"
-              >
+              <button aria-label="인물 삭제" @click.prevent="drop(p)">
                 <Trash2 />
               </button>
             </summary>
             <div class="fields">
               <button
-                v-for="c in person"
-                @click="pick(c, p)"
-                :class="{ selected: summary(c, p.fields) }"
+                @click="pick('dress', p)"
+                :class="{ selected: summary('dress', p.fields) }"
               >
-                {{ cats[c].title
-                }}<small>{{ summary(c, p.fields) || "＋" }}</small>
+                의상<small>{{ summary("dress", p.fields) || "＋" }}</small>
+              </button>
+              <button
+                @click="pick('pose', p)"
+                :class="{ selected: summary('pose', p.fields) }"
+              >
+                자세<small>{{ summary("pose", p.fields) || "＋" }}</small>
               </button>
             </div>
+            <div
+              v-for="(keys, label) in personGroups"
+              :key="label"
+              class="fold"
+            >
+              <button
+                class="full row"
+                :aria-expanded="!!expandedGroups[p.n + label]"
+                @click="
+                  expandedGroups[p.n + label] = !expandedGroups[p.n + label]
+                "
+              >
+                {{ label === "의상 세부" ? "옷차림과 소품" : label }}
+                <small>{{
+                  keys.filter((c) => summary(c, p.fields)).length || ""
+                }}</small><component
+                  class="push"
+                  :is="expandedGroups[p.n + label] ? ChevronUp : ChevronDown"
+                />
+              </button>
+              <div class="fields" v-if="expandedGroups[p.n + label]">
+                <div v-for="c in keys" :key="c">
+                  <button
+                    class="full"
+                    @click="pick(c, p)"
+                    :class="{ selected: summary(c, p.fields) }"
+                  >
+                    {{ cats[c].title
+                    }}<small>{{ summary(c, p.fields) || "＋" }}</small>
+                  </button>
+                  <div
+                    v-if="
+                      clothing.includes(c) &&
+                      (summary(c, p.fields) ||
+                        modifiers.some((m) => summary(c + '.' + m, p.fields)))
+                    "
+                    class="attributes"
+                  >
+                    <button
+                      v-for="m in modifiers"
+                      @click="pick(m, p, p.fields, c + '.' + m)"
+                      :class="{ selected: summary(c + '.' + m, p.fields) }"
+                    >
+                      {{ cats[m].title
+                      }}<small>{{
+                        summary(c + "." + m, p.fields) || "＋"
+                      }}</small>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </details>
+          <div v-if="d.people.length" class="row tally">
+            인물 {{ d.people.length }}명<button
+              v-if="d.people.length > 1"
+              class="outline push"
+              @click="addLink"
+            >
+              <Plus />상호작용 추가
+            </button>
+          </div>
+          <div v-for="(link, j) in d.links" class="fold">
+            <div class="row">
+              <select aria-label="주체" v-model="link.from">
+                <option
+                  v-for="p in d.people"
+                  :disabled="p.n === link.to"
+                  :value="p.n"
+                >
+                  인물 {{ p.n }}
+                </option>
+              </select>
+              <button
+                aria-label="주체와 대상 교환"
+                @click="[link.from, link.to] = [link.to, link.from]"
+              >
+                ⇄
+              </button>
+              <select aria-label="대상" v-model="link.to">
+                <option
+                  v-for="p in d.people"
+                  :disabled="p.n === link.from"
+                  :value="p.n"
+                >
+                  인물 {{ p.n }}
+                </option>
+              </select>
+              <button aria-label="상호작용 삭제" @click="d.links?.splice(j, 1)">
+                <Trash2 />
+              </button>
+            </div>
+            <div class="fields">
+              <button
+                v-for="c in ['relation', 'relative']"
+                @click="pick(c, undefined, link.fields)"
+              >
+                {{ c === "relation" ? "상호작용" : cats[c].title
+                }}<small>{{ summary(c, link.fields) || "＋" }}</small>
+              </button>
+            </div>
+          </div>
         </section>
         <section v-for="(group, i) in groups">
           <button
@@ -512,7 +718,22 @@ async function copy(negative = false) {
               @click="pick(c)"
             >
               <img
-                :src="'./img/g' + thumbs[c] + '.webp'"
+                :src="
+                  './img/g' +
+                  (thumbs[c] ??
+                    (
+                      {
+                        palette: 13,
+                        focus: 12,
+                        focal: 12,
+                        perspective: 11,
+                        cameraSide: 10,
+                        strength: 15,
+                        lighting: 15,
+                      } as Record<string, number>
+                    )[c]) +
+                  '.webp'
+                "
                 alt=""
                 loading="lazy"
               />
@@ -561,6 +782,7 @@ async function copy(negative = false) {
             <div class="warn" v-if="result.lost.length">
               삭제된 키워드 제외 · {{ result.lost.join(", ") }}
             </div>
+            <div class="warn" v-for="msg in result.warnings">{{ msg }}</div>
             <div class="paper" :class="{ empty: !result.text }">
               <svg
                 v-if="!result.text"
@@ -623,8 +845,9 @@ async function copy(negative = false) {
             </div>
           </div>
           <div class="mini row">
-            <span>{{ result.text || "아직 입력한 내용이 없습니다." }}</span
-            ><button aria-label="복사" @click="copy()"><Copy /></button>
+            <span>{{
+              result.text || "아직 입력한 내용이 없습니다."
+            }}</span><button aria-label="복사" @click="copy()"><Copy /></button>
           </div>
         </section>
       </aside>
@@ -661,41 +884,90 @@ async function copy(negative = false) {
             </div>
           </div>
           <div class="body">
+            <div class="row filters">
+              <select
+                v-if="subgroups.length > 1"
+                aria-label="하위 분류"
+                v-model="subgroup"
+              >
+                <option value="">전체 분류</option>
+                <option v-for="sub in subgroups">{{ sub }}</option></select
+              ><button
+                :aria-pressed="selectedOnly"
+                @click="selectedOnly = !selectedOnly"
+              >
+                선택됨 {{ active.ids.length }}</button
+              ><button class="push" @click="edit()">＋ 키워드 등록</button>
+            </div>
             <div class="cards">
               <button
                 v-for="w in options"
                 :key="w.id"
+                v-memo="[w, active.ids.includes(w.id), broken.has(w.id)]"
                 class="card"
                 :title="w.descEn"
                 :aria-pressed="active.ids.includes(w.id)"
                 @click="toggle(active, w, index)"
               >
                 <img
-                  v-if="w.img"
+                  v-if="w.img && !broken.has(w.id)"
                   :src="w.img"
                   loading="lazy"
                   :alt="w.k"
-                  @error="
-                    ($event.target as HTMLImageElement).alt = '이미지 없음'
-                  "
+                  @error="broken.add(w.id)"
                 />
-                <div v-else class="none">이미지 미등록</div>
-                <b>{{ w.k }}</b><small>{{ w.e }}</small>
-                <p>{{ w.d }}</p>
+                <div v-else class="none">
+                  {{ w.img ? "이미지 로딩 실패" : "이미지 미등록" }}
+                </div>
+                <div class="definition">
+                  <b>{{ w.k }}</b
+                  ><small>{{ w.e }}</small>
+                  <p>{{ w.d }}</p>
+                  <small>{{ w.descEn }}</small>
+                </div>
                 <Check v-if="active.ids.includes(w.id)" />
               </button>
             </div>
             <p v-if="!options.length">검색 결과가 없습니다.</p>
           </div>
           <div class="pad direct">
-            <b>직접 입력</b>
-            <div class="row">
-              <input placeholder="한국어 표현" v-model="active.ko" /><input
-                placeholder="영어 표현"
-                v-model="active.en"
-              />
+            <div class="row inputTitle">
+              <b>직접 입력</b
+              ><button
+                class="push"
+                aria-label="직접 입력 추가"
+                @click="addInput"
+              >
+                <Plus /> 추가
+              </button>
+            </div>
+            <div class="inputLines">
+              <div
+                class="row inputLine"
+                v-for="(row, i) in [active, ...(active.extra ?? [])]"
+                :key="i"
+              >
+                <input
+                  placeholder="한국어 표현"
+                  :aria-label="'한국어 표현 ' + (i + 1)"
+                  v-model="row.ko"
+                />
+                <input
+                  placeholder="영어 표현"
+                  :aria-label="'영어 표현 ' + (i + 1)"
+                  v-model="row.en"
+                />
+                <button
+                  v-if="i"
+                  :aria-label="'입력 ' + (i + 1) + ' 삭제'"
+                  @click="active.extra?.splice(i - 1, 1)"
+                >
+                  <MinusCircle />
+                </button>
+              </div>
             </div>
             <div class="preview">
+              {{ result.warnings.join(" · ") }}
               {{ result.missing.length ? langName + " 미완성 · " : ""
               }}{{
                 category === "negative"
@@ -706,7 +978,42 @@ async function copy(negative = false) {
           </div>
         </template>
         <div v-else class="body">
-          <template v-if="panel === '설정'"
+          <div
+            v-if="panel === '프리셋 저장' || panel === '적용 범위'"
+            class="ranges"
+          >
+            <b>{{ panel === "적용 범위" ? "덮어쓸 범위" : "저장 범위" }}</b>
+            <div class="row">
+              <button @click="scope = [...available]">전체 선택</button
+              ><button @click="scope = []">해제</button
+              ><button
+                @click="
+                  scope = available.filter((k) => peopleScopes.includes(k))
+                "
+              >
+                인물 설정
+              </button>
+            </div>
+            <label v-for="k in available"
+              ><input type="checkbox" v-model="scope" :value="k" />{{
+                k
+              }}</label
+            >
+            <p>
+              인물 설정 전체를 선택하면 명단도 교체됩니다. 일부만 선택하면 같은
+              번호에 적용하며 없는 인물은 추가합니다.
+            </p>
+            <button
+              v-if="panel === '적용 범위' && applying"
+              class="primary full"
+              :disabled="!scope.length"
+              @click="load(applying, scope)"
+            >
+              선택한 범위 적용
+            </button>
+          </div>
+          <template v-if="panel === '적용 범위'"></template
+          ><template v-else-if="panel === '설정'"
             ><h3>이 기기의 데이터</h3>
             <p>
               브라우저 데이터를 삭제하면 작업도 사라집니다. 다른 기기로 옮기거나
@@ -722,6 +1029,11 @@ async function copy(negative = false) {
                 class="file"
             /></label>
             <h3>앱 설치</h3>
+            <small
+              >일부 아이콘 · Twemoji © Twitter and contributors (CC BY 4.0, 크기
+              조정 및 조합) · github.com/jdecked/twemoji ·
+              creativecommons.org/licenses/by/4.0/</small
+            >
             <p>
               Chrome 메뉴의 앱 설치 또는 Safari 공유 메뉴의 홈 화면에 추가를
               선택하세요. 첫 로딩과 캐시 준비 이후 오프라인으로 사용할 수
@@ -734,7 +1046,10 @@ async function copy(negative = false) {
                 required
                 v-model="title"
                 placeholder="이름을 입력하세요" /></label
-            ><button class="primary full" :disabled="!title.trim()">
+            ><button
+              class="primary full"
+              :disabled="!title.trim() || !scope.length"
+            >
               {{ opened?.kind === kind ? "새 복사본 저장" : "저장" }}</button
             ><button
               type="button"
@@ -820,9 +1135,16 @@ async function copy(negative = false) {
                   <button @click="load(i)">
                     {{ i.name
                     }}<small>{{
-                      i.saved?.[s.lang].text ||
-                      compose(i.draft, index, s.lang).text
+                      (i.kind === "프리셋" &&
+                      i.scope?.length &&
+                      i.scope.length < allScopes.length
+                        ? i.scope.join(" · ") + " — "
+                        : "") +
+                      (i.saved?.[s.lang].text ||
+                        compose(i.draft, index, s.lang).text)
                     }}</small></button
+                  ><button v-if="i.kind === '프리셋'" @click="selectScope(i)">
+                    범위 선택</button
                   ><button aria-label="이름 변경" @click="rename(i)">
                     <Pencil /></button
                   ><button aria-label="삭제" @click="remove(i)">
