@@ -213,6 +213,7 @@ const dialog = ref<HTMLDialogElement>(),
 const scope = ref<string[]>([...allScopes]);
 const available = ref<string[]>(allScopes);
 const applying = ref<Item>();
+const collapsedPeople = ref<Record<number, boolean>>({});
 const expandedGroups = ref<Record<string, boolean>>({});
 const subgroup = ref("");
 const selectedOnly = ref(false);
@@ -667,6 +668,7 @@ function addPerson() {
       ...d.value.people.map((p) => p.n),
       ...(d.value.links ?? []).flatMap((l) => [l.from, l.to]),
     ) + 1;
+  delete collapsedPeople.value[n];
   for (const { id } of personGroups) delete expandedGroups.value[n + id];
   d.value.people.push({ n, fields: {} });
   return d.value.people.at(-1)!;
@@ -967,92 +969,143 @@ document.addEventListener("focusout", () => {
             v-model="d.en"
             placeholder="영어 주제를 입력하세요 (자동 번역되지 않습니다)"
           ></textarea>
-          <div class="row reuse-buttons">
-            <button class="outline" @click="personMenu()">인물 프로필</button>
-            <button class="outline" @click="addPerson">
-              <UserRound />인물 추가<Plus /></button
-            ><button class="outline" @click="more = !more">
-              <SlidersHorizontal />장면 설정<component
+        </section>
+        <section class="scene-settings" aria-labelledby="scene-title">
+          <h2 id="scene-title">
+            <button
+              class="row full settings-toggle"
+              :aria-expanded="more"
+              aria-controls="scene-fields"
+              @click="more = !more"
+            >
+              <SlidersHorizontal aria-hidden="true" />장면 설정
+              <component
+                class="push"
                 :is="more ? ChevronUp : ChevronDown"
+                aria-hidden="true"
               />
             </button>
-          </div>
-          <div class="fields" v-if="more">
-            <button
-              v-for="c in sceneFields"
-              @click="pick(c)"
-              :class="{ selected: summary(c) }"
-            >
-              {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
-            </button>
-          </div>
-          <details v-if="more" class="common-settings">
-            <summary>
-              전체 피사체 공통 설정
-              <small>{{
-                commonFields
-                  .map((c) => summary(c))
-                  .filter(Boolean)
-                  .join(" · ")
-              }}</small>
-            </summary>
+          </h2>
+          <div v-show="more" id="scene-fields">
             <div class="fields">
               <button
-                v-for="c in commonFields"
-                :key="c"
+                v-for="c in sceneFields"
                 @click="pick(c)"
                 :class="{ selected: summary(c) }"
               >
                 {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
               </button>
             </div>
-          </details>
-          <details open v-for="p in d.people" :key="p.n">
-            <summary>
-              인물 {{ p.n }}
+            <details class="common-settings">
+              <summary>
+                전체 피사체 공통 설정
+                <small>{{
+                  commonFields
+                    .map((c) => summary(c))
+                    .filter(Boolean)
+                    .join(" · ")
+                }}</small>
+              </summary>
+              <div class="fields">
+                <button
+                  v-for="c in commonFields"
+                  :key="c"
+                  @click="pick(c)"
+                  :class="{ selected: summary(c) }"
+                >
+                  {{ cats[c].title }}<small>{{ summary(c) || "＋" }}</small>
+                </button>
+              </div>
+            </details>
+          </div>
+        </section>
+        <div class="row reuse-buttons person-actions">
+          <button class="outline" @click="personMenu()">인물 프로필</button>
+          <button class="outline" @click="addPerson">
+            <UserRound aria-hidden="true" />인물 추가
+          </button>
+        </div>
+        <section
+          v-for="p in d.people"
+          :key="p.n"
+          class="person-settings"
+          :aria-labelledby="'person-title-' + p.n"
+        >
+          <div class="row person-header">
+            <h2 :id="'person-title-' + p.n">
+              <button
+                class="row full settings-toggle"
+                :aria-expanded="!collapsedPeople[p.n]"
+                :aria-controls="'person-fields-' + p.n"
+                @click="collapsedPeople[p.n] = !collapsedPeople[p.n]"
+              >
+                <UserRound aria-hidden="true" />인물 {{ p.n }}
+                <component
+                  :is="collapsedPeople[p.n] ? ChevronDown : ChevronUp"
+                  aria-hidden="true"
+                />
+              </button>
+            </h2>
+            <div class="row push person-header-actions">
               <button
                 type="button"
                 :aria-label="'인물 ' + p.n + ' 설정 관리'"
-                @click.prevent="personMenu(p)"
+                @click="personMenu(p)"
               >
                 ⋯
               </button>
-              <button aria-label="인물 삭제" @click.prevent="drop(p)">
+              <button
+                type="button"
+                :aria-label="'인물 ' + p.n + ' 삭제'"
+                @click="drop(p)"
+              >
                 <Trash2 />
               </button>
-            </summary>
+            </div>
+          </div>
+          <div
+            v-show="!collapsedPeople[p.n]"
+            :id="'person-fields-' + p.n"
+            class="person-fields"
+          >
             <div
               v-for="{ id, title, keys } in personGroups"
               :key="id"
               class="fold person-group"
               :data-group="id"
             >
-              <button
-                class="full row group-toggle"
-                :aria-expanded="groupOpen(p.n, id)"
-                :aria-controls="'person-' + p.n + '-' + id"
-                @click="expandedGroups[p.n + id] = !groupOpen(p.n, id)"
+              <h3>
+                <button
+                  class="full row group-toggle"
+                  :aria-expanded="groupOpen(p.n, id)"
+                  :aria-controls="'person-' + p.n + '-' + id"
+                  @click="expandedGroups[p.n + id] = !groupOpen(p.n, id)"
+                >
+                  <component :is="groupIcons[id]" aria-hidden="true" />
+                  <span class="group-label"
+                    ><span>{{ title }}</span
+                    ><small
+                      v-if="groupValues(keys, p).length"
+                      :title="groupValues(keys, p).join(' · ')"
+                      >{{ groupValues(keys, p).join(" · ") }}</small
+                    ></span
+                  >
+                  <span
+                    class="group-count"
+                    :aria-label="'설정 ' + groupValues(keys, p).length + '개'"
+                    >{{ groupValues(keys, p).length }}</span
+                  >
+                  <component
+                    :is="groupOpen(p.n, id) ? ChevronUp : ChevronDown"
+                    aria-hidden="true"
+                  />
+                </button>
+              </h3>
+              <div
+                v-if="groupOpen(p.n, id)"
+                :id="'person-' + p.n + '-' + id"
+                class="person-group-fields"
               >
-                <component :is="groupIcons[id]" aria-hidden="true" />
-                <span class="group-label"
-                  ><strong>{{ title }}</strong
-                  ><small
-                    v-if="groupValues(keys, p).length"
-                    :title="groupValues(keys, p).join(' · ')"
-                    >{{ groupValues(keys, p).join(" · ") }}</small
-                  ></span
-                >
-                <span
-                  class="group-count"
-                  :aria-label="'설정 ' + groupValues(keys, p).length + '개'"
-                  >{{ groupValues(keys, p).length }}</span
-                >
-                <component
-                  :is="groupOpen(p.n, id) ? ChevronUp : ChevronDown"
-                  aria-hidden="true"
-                />
-              </button>
-              <div v-if="groupOpen(p.n, id)" :id="'person-' + p.n + '-' + id">
                 <BodyPose
                   v-if="id === 'bodyPose'"
                   :selected="
@@ -1093,6 +1146,7 @@ document.addEventListener("focusout", () => {
                             garmentModifiers(c).includes(m) ||
                             summary(c + '.' + m, p.fields),
                         )"
+                        :key="m"
                         @click="pick(m, p, p.fields, c + '.' + m)"
                         :class="{ selected: summary(c + '.' + m, p.fields) }"
                       >
@@ -1106,16 +1160,12 @@ document.addEventListener("focusout", () => {
                 </div>
               </div>
             </div>
-          </details>
-          <div v-if="d.people.length" class="row tally">
-            <strong
-              >{{ d.people.length > 1 ? "인물 간 상호작용" : "인물" }} ·
-              {{ d.people.length }}명</strong
-            ><button
-              v-if="d.people.length > 1"
-              class="outline push"
-              @click="addLink"
-            >
+          </div>
+        </section>
+        <section v-if="d.people.length > 1" aria-labelledby="interaction-title">
+          <div class="row interaction-header">
+            <h2 id="interaction-title">인물 간 상호작용</h2>
+            <button class="outline push" @click="addLink">
               <Plus />상호작용 추가
             </button>
           </div>
@@ -1371,7 +1421,7 @@ document.addEventListener("focusout", () => {
           <h2 id="dialog-title">
             {{
               isPicker
-                ? (who ? "인물 " + who.n + " · " : "") + cats[category].title
+                ? (who ? "인물 " + who.n + " · " : "") + categoryLabel(fieldKey)
                 : panel
             }}
           </h2>

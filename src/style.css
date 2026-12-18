@@ -216,6 +216,9 @@ textarea {
   font-size: 15px;
   padding: 15px 17px;
 }
+.topic textarea:last-child {
+  margin-bottom: 0;
+}
 .outline {
   border-radius: 9px;
   border: 1px solid var(--line);
@@ -227,10 +230,6 @@ textarea {
 .card:hover,
 .fields button:hover {
   border-color: var(--accent);
-}
-.topic .outline svg:last-child {
-  width: 15px;
-  margin-left: 4px;
 }
 .tiles,
 .fields {
@@ -710,9 +709,6 @@ form select {
     height: 116px;
     font-size: 14px;
   }
-  .topic .outline svg:last-child {
-    display: none;
-  }
   .brand {
     font-size: 19px;
   }
@@ -806,8 +802,7 @@ form select {
     display: none;
   }
 }
-.fold,
-.tally {
+.fold {
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
@@ -817,14 +812,6 @@ form select {
 }
 .fold button {
   min-height: 42px;
-}
-.attributes {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-}
-.attributes button {
-  font-size: 13px;
 }
 .filters {
   margin-bottom: 12px;
@@ -938,9 +925,6 @@ form select {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.attributes {
-  margin-left: 16px;
-}
 .card {
   gap: 12px;
   padding: 12px 10px;
@@ -1012,13 +996,84 @@ form select {
     max-height: max(54px, 20dvh);
   }
 }
+.settings-toggle {
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+.settings-toggle > svg:last-child {
+  width: 16px;
+  color: var(--muted);
+}
+.person-actions {
+  margin: 18px 0 12px;
+}
+.person-settings {
+  padding: 0;
+  --person-inset: clamp(12px, 3vw, 24px);
+}
+.person-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 6px var(--person-inset);
+  border-radius: 17px;
+  background: var(--field);
+  box-shadow: 0 1px var(--line);
+}
+.person-header h2 {
+  font-size: clamp(20px, 2.5vw, 24px);
+  font-weight: 750;
+}
+.person-header-actions {
+  gap: 4px;
+}
+.person-header-actions button {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  font-size: 20px;
+}
+.person-header-actions button:hover {
+  background: var(--card);
+}
+.person-fields {
+  padding: 8px var(--person-inset) 12px;
+}
+.person-fields button {
+  scroll-margin-top: 64px;
+}
+.person-group:first-child {
+  border-top: 0;
+}
+.person-group h3 {
+  margin: 0;
+  font-size: 16px;
+}
 .group-toggle {
+  font-weight: 700;
   text-align: left;
   min-height: 48px;
   gap: 10px;
 }
 .group-toggle svg {
-  flex-shrink: 0;
+  color: var(--muted);
+}
+.group-toggle[aria-expanded="true"] > svg:first-child {
+  color: var(--accent);
+}
+.person-group-fields {
+  margin-inline-start: 8px;
+  padding-inline-start: clamp(8px, 2vw, 16px);
+  border-inline-start: 2px solid var(--line);
+}
+.person-group-fields > .fields {
+  margin-top: 2px;
+}
+.person-group-fields .fields button {
+  font-size: 14px;
 }
 .group-label {
   flex: 1;
@@ -1033,11 +1088,36 @@ form select {
 }
 .group-count {
   color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.attributes {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 8px 10px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0 8px 8px 0;
+  background: var(--field);
+}
+.person-group-fields .attributes button,
 .attributes > small {
-  color: var(--muted);
+  font-size: 12px;
+}
+.attributes button {
+  width: 100%;
+}
+.attributes > small {
+  display: block;
+  max-width: none;
   padding: 4px 10px;
+  text-align: start;
+  white-space: normal;
+}
+.interaction-header {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
 }
 .link-people {
   flex-wrap: wrap;
